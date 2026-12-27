@@ -8,6 +8,7 @@ A pocket box that rolls dice and picks numbers using real electrical noise. Two 
 hiss, a small controller listens to both, and each press of ROLL turns fresh noise into a fair result.
 
 - D4, D6, D8, D10, D12, D20, D100, a coin, and plain numbers up to 1,000,000
+- Ranges with minus numbers, and numbers as long as the screen (16 digits)
 - Random dates, times, weekdays and months
 - Random words (from a list of 2,938 you can change), letters, and codes of letters and digits
 - Playing cards dealt from one deck, names from a hat, lottery numbers and 8 ball answers
@@ -36,7 +37,7 @@ hiss, a small controller listens to both, and each press of ROLL turns fresh noi
 | Circuit and board | KiCad's own checks, plus a list of connections written by hand from the datasheets | `pcb/check.py` |
 | Noise amplifier and power | A circuit simulation. The strength of the transistors' noise is assumed | `pcb/simulate.py` |
 | Software | Run against a pretend board, with eight kinds of fault | `software/test_code.py` |
-| Web simulation | Compared with `code.py`: 1,680 rolls and lists, 16,290 dates, times and words, 500 draws from a hat, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
+| Web simulation | Compared with `code.py`: 1,880 rolls and lists, 25,611 dates, times, words and minus numbers, 500 draws from a hat, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
 | Dates | Every day from 2000 to 2099, against Python's own calendar | `software/test_code.py` |
 | Signal view | Every route is traced along the board's real copper. A route that isn't there is an error | `guide/signals.py` |
 | Case | Every part against every other and the board, with the keys pressed and the switch both ways | `cad/case.py` |

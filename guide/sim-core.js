@@ -3,7 +3,10 @@
 (function (root) {
   "use strict";
   const DICE = [["D4", 4], ["D6", 6], ["D8", 8], ["D10", 10], ["D12", 12], ["D20", 20], ["D100", 100], ["COIN", 2],
-    ["1 to 10", 10], ["1 to 100", 100], ["1 to 1000", 1000], ["1 to 1000000", 1000000]];
+    ["1 to 10", 10], ["1 to 100", 100], ["1 to 1000", 1000], ["1 to 1000000", 1000000],
+    ["-10 to 10", 21], ["-100 to 100", 201], ["-999 to 999", 1999], ["16 DIGITS", 9e15]];
+  const LONG = { "16 DIGITS": [9, ...Array(15).fill(10)], "+-15 DIGITS": [2, 9, ...Array(14).fill(10)] };
+  const TURN = { CODE: "code", code: "Code", Code: "CODE", "16 DIGITS": "+-15 DIGITS", "+-15 DIGITS": "16 DIGITS" };
   const YEARS = [2000, 2099], CLOCK = 12, HOLD = 0.6;
   const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
   const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
@@ -99,6 +102,12 @@
       for (let t = 0; t < dice.length; t += balls) all.push(...draw(dice.slice(t, t + balls), []).sort((a, b) => a - b));
       return [all, null];
     }
+    if (LONG[label]) {
+      const size = LONG[label].length, minus = label[0] === "+" ? 1 : 0, all = [], [dice, why] = await roller.pick(Array(count).fill(LONG[label]).flat());
+      if (why) return [null, why];
+      for (let t = 0; t < dice.length; t += size) { const d = dice.slice(t + minus, t + size); all.push((minus && dice[t] === 2 ? "-" : "") + d[0] + d.slice(1).map(n => n - 1).join("")); }
+      return [all, null];
+    }
     if (!out[label]) return roller.roll(sides, count * (mode ? 2 : 1));
     const gone = out[label].length < sides ? out[label] : [], left = sides - gone.length;
     let [dice, why] = await roller.pick(Array.from({ length: Math.min(count, left) }, (_, i) => left - i));
@@ -113,11 +122,12 @@
   }
   function prompt(label, sides, out) {
     if (CASES[label]) return { CODE: "UPPERCASE", code: "lowercase", Code: "Mixed case" }[label] + ": ROLL";
+    if (LONG[label]) return label[0] === "+" ? "+ OR -: ROLL" : "+ ONLY: ROLL";
     if (HATS.includes(label)) return out[label] ? (sides - out[label].length || sides) + " LEFT: ROLL" : label === "CARD" ? "NEW DECK: ROLL" : "FULL HAT: ROLL";
     return out[label] ? "NO REPEATS: ROLL" : "Press ROLL";
   }
   const ends = (l, r) => l + " ".repeat(Math.max(1, 16 - l.length - r.length)) + r;
-  const plain = label => label.startsWith("1 to");
+  const plain = label => label.includes(" to ") || label in LONG;
   const group = label => plain(label) ? 1 : CASES[label] ? 3 : DATES.some(d => d[0] === label) ? 2 : LETTERS.some(d => d[0] === label) ? 3 : GAMES.some(d => d[0] === label) ? 4 : 0;
   function jump(k) { const was = group(DICE[k][0]); while (group(DICE[k][0]) === was) k = (k + 1) % DICE.length; return k; }
   function date(n) {
@@ -132,6 +142,8 @@
     return CLOCK === 24 ? String(h).padStart(2, "0") + ":" + m : (h % 12 || 12) + ":" + m + (h > 11 ? " PM" : " AM");
   }
   function spell(label, n) {
+    if (LONG[label]) return n;
+    if (plain(label)) return "" + (parseInt(label) + n - 1);
     if (label === "DATE") return date(n);
     if (label === "TIME") return clock(n);
     if (label === "DATE+TIME") return date(div(n - 1, 1440) + 1) + " " + clock((n - 1) % 1440 + 1);
@@ -170,7 +182,7 @@
     const sep = s.includes("+") ? "+" : s.includes(",") ? ", " : " ", out = [""], parts = s.split(sep);
     parts.forEach((word, i) => {
       if (i < parts.length - 1) word += sep;
-      if ((out[out.length - 1] + word).trimEnd().length > 16) out.push("");
+      if (out[out.length - 1] && (out[out.length - 1] + word).trimEnd().length > 16) out.push("");
       out[out.length - 1] += word;
     });
     return out;
@@ -220,6 +232,6 @@
     }
     return [xs, ys];
   }
-  const api = { CASES, prompt, HATS, PICK, LOTTO, play, swap, draw, short, YEARS, CLOCK, HOLD, group, jump, spell, clock, screens, DICE, FIRST, MOST, SLEEP, WARM, LOW, FULL, QUIET, LOUD, CLIPPED, VOLT, measure, alike, fault, Roller, ends, plain, title, result, pages, level, gather, gain };
+  const api = { LONG, TURN, CASES, prompt, HATS, PICK, LOTTO, play, swap, draw, short, YEARS, CLOCK, HOLD, group, jump, spell, clock, screens, DICE, FIRST, MOST, SLEEP, WARM, LOW, FULL, QUIET, LOUD, CLIPPED, VOLT, measure, alike, fault, Roller, ends, plain, title, result, pages, level, gather, gain };
   if (typeof module !== "undefined") module.exports = api; else root.TRNG = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -3,7 +3,7 @@
   "use strict";
   const T = window.TRNG, $ = s => document.querySelector(s), box = $("#sim");
   if (!box) return;
-  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [], step: 0, touched: 0, t: 0, run: 0, out: {}, case: "CODE" };
+  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [], step: 0, touched: 0, t: 0, run: 0, out: {}, kind: {} };
   const K = { noiseA: 0.030, noiseB: 0.030, turnA: 0.85, turnB: 0.85, volts12: 0, broken: "", battery: 3.95 };
   const now = () => performance.now() / 1000, wait = s => new Promise(r => setTimeout(r, s * 1000));
   const say = t => { $("#sim-say").textContent = t; };
@@ -20,7 +20,7 @@
   }
   const picture = () => String.fromCharCode(T.level(K.battery));
   const low = () => K.battery < T.LOW;
-  const chosen = () => T.DICE[S.k][0] === "CODE" ? [S.case, T.CASES[S.case].length] : T.DICE[S.k];
+  const chosen = () => { const [d, sides] = T.DICE[S.k], label = S.kind[d] || d; return [label, T.CASES[label] ? T.CASES[label].length : sides]; };
   function ready(note) {
     const [label, sides] = chosen();
     return [T.ends(T.title(label, S.count, S.mode), picture()), low() ? "LOW BATTERY" : note || T.prompt(label, sides, S.out)];
@@ -35,7 +35,7 @@
   }
   async function start(k = T.FIRST) {
     const run = ++S.run, hold = $("#sim-hold").checked;
-    Object.assign(S, { on: true, k, count: 1, mode: 0, long: [], step: 0, busy: true, setup: false, case: "CODE", out: Object.fromEntries(T.HATS.map(h => [h, []])) });
+    Object.assign(S, { on: true, k, count: 1, mode: 0, long: [], step: 0, busy: true, setup: false, kind: { CODE: "CODE", "16 DIGITS": "16 DIGITS" }, out: Object.fromEntries(T.HATS.map(h => [h, []])) });
     box.classList.add("on");
     say("Switched on. The noise circuit warms up first.");
     if (!await wake("RANDOM DICE", "Warming up...")) return;
@@ -77,8 +77,8 @@
       else if (!T.group(T.DICE[S.k][0])) S.mode = (S.mode + 1) % 3;
       else {
         const label = T.DICE[S.k][0], hat = T.HATS.includes(label);
-        if (label === "CODE") S.case = { CODE: "code", code: "Code", Code: "CODE" }[S.case]; else note = T.swap(label, S.out);
-        say(label === "CODE" ? { CODE: "Capital letters and digits.", code: "Small letters and digits.", Code: "Capitals, small letters and digits." }[S.case] : hat ? (S.out[label] ? "One " + (label === "CARD" ? "deck" : "hat") + ": it runs down until everything has come out." : "Everything goes back in before each roll.") : note ? "Repeats are allowed again." : S.out[label] ? "No repeats: nothing comes up twice until everything has." : "That button does nothing for " + label + ".");
+        if (S.kind[label]) S.kind[label] = T.TURN[S.kind[label]]; else note = T.swap(label, S.out);
+        say(S.kind[label] ? { CODE: "Capital letters and digits.", code: "Small letters and digits.", Code: "Capitals, small letters and digits.", "16 DIGITS": "Plus numbers only, 16 digits long.", "+-15 DIGITS": "Plus or minus, 15 digits long." }[S.kind[label]] : hat ? (S.out[label] ? "One " + (label === "CARD" ? "deck" : "hat") + ": it runs down until everything has come out." : "Everything goes back in before each roll.") : note ? "Repeats are allowed again." : S.out[label] ? "No repeats: nothing comes up twice until everything has." : "That button does nothing for " + label + ".");
       }
     } else say("That press woke it up. It changes nothing else.");
     S.busy = true; await wake(...ready(note)); S.busy = false;
@@ -93,20 +93,22 @@
       (why ? "<li class=bad><b>Check.</b> Failed: " + why + ". It tried three times, then stopped. No number is shown.</li>"
         : "<li><b>Check.</b> 12 V is there, both sources are loud enough, neither is stuck or humming, and they don't match each other.</li>" +
           "<li><b>Mix.</b> All the readings go through SHA-256: <code>" + hex + " …</code></li>" +
-          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + r.sides.toLocaleString("en") + " leaves " + (r.word % r.sides).toLocaleString("en") + ", plus 1 = <b>" + (r.word % r.sides + 1).toLocaleString("en") + "</b>" + (label === T.PICK ? ", the first ball. Each ball drawn leaves one fewer for the next" : S.out[label] ? ". Skipping any already out, that's <b>" + T.spell(label, dice[0]) + "</b>" : T.group(label) > 1 ? ", which stands for <b>" + T.spell(label, dice[0]) + "</b>" : "") + ".</li>");
+          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + r.sides.toLocaleString("en") + " leaves " + (r.word % r.sides).toLocaleString("en") + ", plus 1 = <b>" + (r.word % r.sides + 1).toLocaleString("en") + "</b>" + (T.LONG[label] ? (label[0] === "+" ? " (1 means plus, 2 means minus)" : ", the first digit") + ". Then there's a separate dice for each digit" : label === T.PICK ? ", the first ball. Each ball drawn leaves one fewer for the next" : S.out[label] ? ". Skipping any already out, that's <b>" + T.spell(label, dice[0]) + "</b>" : T.spell(label, dice[0]) !== "" + dice[0] ? ", which stands for <b>" + T.spell(label, dice[0]) + "</b>" : "") + ".</li>");
   }
   /* how often each side has come up */
   let kept = { label: "", n: 0, c: [] };
   function tally(label, sides, dice) {
+    const long = T.LONG[label];                          // for long numbers, count the digits after the first
+    if (long) { sides = 10; dice = dice.flatMap(d => [...d.replace("-", "").slice(1)].map(x => +x + 1)); }
     if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 62 ? sides : label === "TIME" ? 24 : 20).fill(0) };
     dice.forEach(d => { kept.c[Math.floor((d - 1) * kept.c.length / sides)]++; kept.n++; });
     const top = Math.max(...kept.c, 1), fair = kept.n / kept.c.length, el = $("#sim-tally");
     const n = kept.c.length, dates = label.startsWith("DATE"), few = n < sides, every = label === "TIME" ? 6 : label === "CARD" ? 13 : 5;
-    const name = i => label === "COIN" ? ["Heads", "Tails"][i] : dates ? String(T.YEARS[0] + Math.floor(i * (T.YEARS[1] + 1 - T.YEARS[0]) / n)) : label === "TIME" ? T.clock(i * 60 + 1).replace(":00", "")
+    const name = i => long ? i : T.plain(label) ? T.spell(label, Math.floor(i * sides / n) + 1) : label === "COIN" ? ["Heads", "Tails"][i] : dates ? String(T.YEARS[0] + Math.floor(i * (T.YEARS[1] + 1 - T.YEARS[0]) / n)) : label === "TIME" ? T.clock(i * 60 + 1).replace(":00", "")
       : label === "WORD" ? T.spell(label, Math.floor(i * sides / n) + 1)[0] : label === "CARD" ? T.spell(label, i + 1) : label === "NAME" || label === "8 BALL" ? T.spell(label, i + 1) : T.group(label) > 1 && label !== T.PICK ? T.spell(label, i + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
     el.innerHTML = kept.c.map((c, i) => '<span title="' + name(i) + ": " + c + '"><i style="height:' + (100 * c / top) + '%"></i><em>' + ((few || n > 36) && i % every ? "" : label === "CARD" ? name(i).split(" OF ")[1][0] : label === "NAME" || label === "8 BALL" ? i + 1 : name(i).toLocaleString("en")) + "</em></span>").join("") +
       '<b style="bottom:calc(18px + (100% - 18px) * ' + (fair / top) + ')"></b>';
-    $("#sim-tally-t").textContent = kept.n + (kept.n === 1 ? " result" : " results") + " with " + label + ". The line is a perfectly even spread.";
+    $("#sim-tally-t").textContent = kept.n + (long ? " digits" : kept.n === 1 ? " result" : " results") + " with " + label + ". The line is a perfectly even spread.";
   }
 
   /* controls */

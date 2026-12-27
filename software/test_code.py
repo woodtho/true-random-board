@@ -226,7 +226,7 @@ for label, n in SMALL:                                    # every dice reaches e
     seen = {x for _ in range(max(4, n * 12 // 20)) for x in dice.roll(n, 20)[0]}
     assert seen == set(range(1, n + 1)), (label, seen)
 print("every side comes up on:", ", ".join(d[0] for d in SMALL))
-for label, n in [d for d in C.DICE if d[1] > 100]:        # the big ranges: inside the limits, and spread evenly over ten slices
+for label, n in [d for d in C.DICE if d[1] > 100 and d[0] not in C.LONG]:        # the big ranges: inside the limits, and spread evenly over ten slices
     v = [x for _ in range(400) for x in dice.roll(n, 10)[0]]
     ten = collections.Counter((x - 1) * 10 // n for x in v)
     chi = sum((ten[i] - 400) ** 2 / 400 for i in range(10))
@@ -241,6 +241,7 @@ dice.refill = lambda: None                                # the leftover rule on
 real, C.hashlib = C.hashlib, types.SimpleNamespace(new=lambda *a: types.SimpleNamespace(digest=lambda: b"\xff\xff\xff\xff" + b"\x00\x00\x00\x07" * 7))
 assert dice.roll(6, 9) == ([2] * 9, None) and dice.pick([6, 5, 4]) == ([2, 3, 4], None)
 C.hashlib = real
+del dice.refill                                           # fresh noise again
 # the words on the screen, for every kind of roll
 for args, want in ((("D20", 20, 1, 0, [17]), ("D20           17", "")), (("D20", 20, 1, 1, [6, 17]), ("D20 ADV       17", "6 and 17")), (("D20", 20, 1, 2, [6, 17]), ("D20 DIS        6", "6 and 17")),
                    (("D6", 6, 2, 0, [4, 5]), ("2D6      Total 9", "4+5")), (("D6", 6, 2, 1, [4, 5, 6, 1]), ("2D6 ADV        9", "9 and 7")), (("D100", 100, 10, 2, [100] * 20), ("10D100 DIS  1000", "1000 and 1000")),
@@ -271,7 +272,26 @@ assert C.screens("DATE", 0, 1, 0, [60]) == [("DATE", "TUE 29 FEB 2000")]
 assert C.screens("DATE+TIME", 0, 1, 0, [last_moment]) == [("THU 31 DEC 2099", "11:59 PM")]
 assert C.screens("DATE+TIME", 0, 10, 0, [last_moment] * 10)[9] == ("31 DEC 2099  #10", "11:59 PM")
 assert C.screens("MONTH", 12, 2, 0, [9, 11]) == [("2 MONTHS", "SEPTEMBER, "), ("2 MONTHS", "NOVEMBER")]
-assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 11, 12, 16, 17, 19, 20, 23)] == ["1 to 10", "1 to 10", "DATE", "DATE", "WORD", "WORD", "CARD", "CARD", "D4", "D4"]
+assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 15, 16, 20, 21, 23, 24, 27)] == ["1 to 10", "1 to 10", "DATE", "DATE", "WORD", "WORD", "CARD", "CARD", "D4", "D4"]
+# negative numbers, and numbers as long as the screen
+for label, n in C.DICE:
+    if " to " in label:
+        lo, hi = map(int, label.split(" to "))
+        assert n == hi - lo + 1 and C.spell(label, 1) == str(lo) and C.spell(label, n) == str(hi) and C.group(label) == 1, label
+assert C.screens("-10 to 10", 21, 3, 0, [1, 11, 21]) == [("3x -10 to 10", "-10, 0, 10")]
+for label, sizes in (("16 DIGITS", {16}), ("+-15 DIGITS", {15, 16})):
+    got = [x for _ in range(300) for x in C.play(dice, label, 0, 10, 0, {})[0]]
+    assert {len(x) for x in got} == sizes and all(x.lstrip("-")[0] != "0" and str(int(x)) == x for x in got) and len(set(got)) == 3000
+    size = len(got[0].lstrip("-"))
+    for i in range(size):
+        tally = collections.Counter(x.lstrip("-")[i] for x in got)
+        wide = 10 if i else 9
+        chi = sum((tally[str(d)] - 3000 / wide) ** 2 / (3000 / wide) for d in range(10 - wide, 10))
+        assert len(tally) == wide and chi < 40, (label, i, chi)
+    minus = sum(x[0] == "-" for x in got)
+    assert minus == 0 if len(sizes) == 1 else 1360 < minus < 1640, minus
+    assert [p[1].rstrip(", ") for p in C.screens(label, 0, 3, 0, got[:3])] == got[:3]
+    print(f"3000 of {label}: every digit in every place is even, {minus} are minus. The first: {got[0]}")
 # words and codes
 listed = (HERE / "words.txt").read_text(encoding="ascii").upper().split("\n")[:-1]
 assert [C.word("WORD", i + 1) for i in range(len(C.SPOTS["WORD"]))] == listed == sorted(set(listed)), "every word is usable, sorted and listed once"
@@ -298,16 +318,17 @@ assert C.screens(C.PICK, 49, 1, 0, [3, 12, 19, 27, 33, 45]) == [(" 3 12 19    6/
 assert C.screens(C.PICK, 49, 2, 0, [3, 12, 19, 27, 33, 45, 1, 2, 3, 4, 5, 49])[1] == (" 1  2  3      #2", " 4  5 49")
 assert len(set(C.BALL)) == 20 and max(map(len, C.BALL)) <= 16
 print(f"all {len(listed)} words read back correctly, and an untidy list is coped with")
-for label, n in C.DICE + [(c, len(C.CASES[c])) for c in ("code", "Code")]:      # nothing ever runs off the top line, or off the bottom one except long lists
+for label, n in C.DICE + [(c, len(C.CASES[c])) for c in ("code", "Code")] + [("+-15 DIGITS", 9)]:      # nothing ever runs off the top line, or off the bottom one except long lists
     for c in range(1, C.MOST + 1):
         for o in ({}, {label: []}, {label: [1]}):
             assert len(C.prompt(label, n, o)) <= 16
         for m in (0,) if C.group(label) else range(3):    # only dice have advantage
-            one, two = C.result(label, n, c, m, [1 if label == "COIN" else n] * (c * (2 if m else 1)))
+            one, two = C.result(label, n, c, m, ["-" + "9" * 15 if label in C.LONG else 1 if label == "COIN" else n] * (c * (2 if m else 1)))
             assert len(one) <= 16 and (len(two) <= 16 or not m or C.group(label)), (one, two)
             for v, left in ((n, None), (rnd.randint(1, n), 0), (rnd.randint(1, n), n - 1)):
-                assert all(len(x) <= 16 and len(y.rstrip(", ")) <= 16 for x, y in C.screens(label, n, c, m, [v] * (c * (C.LOTTO[0] if label == C.PICK else 2 if m else 1)), left)), (label, c, v)
+                assert all(len(x) <= 16 and len(y.rstrip(", ")) <= 16 for x, y in C.screens(label, n, c, m, ["-" + "9" * 15 if label in C.LONG else v] * (c * (C.LOTTO[0] if label == C.PICK else 2 if m else 1)), left)), (label, c, v)
 assert C.pages("6+14+4+16+1+17+6+19+19+7") == ["6+14+4+16+1+17+", "6+19+19+7"] and C.pages("") == [""] and C.pages("H T H") == ["H T H"]
+assert C.pages("SIXTEEN LETTERS!, OWL, SIXTEEN LETTERS!") == ["SIXTEEN LETTERS!, ", "OWL, ", "SIXTEEN LETTERS!"], "no blank page in front"
 assert C.pages("436890, 316914, 960661") == ["436890, 316914, ", "960661"]
 for n, sep in ((100, "+"), (1000000, ", ")):
     s = sep.join([str(n)] * 10)
@@ -359,6 +380,10 @@ run([(KIND, 4 + 2 * i, 5 + 2 * i) for i in range(3)] + [tap(KIND, 10)] + [tap(MA
     [(16.7, "lowercase"), (18.5, "a small code"), (19.7, "mixed case"), (21.5, "a mixed code"), (23, "capitals"), (25.4, "back to one")], 26)
 assert TEXT["a small code"][0].strip() == "code, 10 LONG" and TEXT["a small code"][1].strip() == TEXT["a small code"][1].strip().lower() and len(TEXT["a mixed code"][1].strip()) == 10
 assert TEXT["capitals"][1].strip() == "UPPERCASE: ROLL" and TEXT["back to one"][0].startswith("CODE, 1 LONG")
+run([(KIND, 4, 5)] + [tap(KIND, 6 + i / 2) for i in range(4)] + [tap(MANY, 8.5), tap(ROLL, 9), tap(KIND, 11), tap(KIND, 11.5), tap(KIND, 12), tap(ADV, 13), tap(ROLL, 14), tap(ADV, 19), (MANY, 20, 21), tap(ROLL, 22)],
+    [(10.5, "minus numbers"), (12.6, "long numbers"), (13.6, "with minus"), (15.5, "15 digits"), (18, "the other one"), (24, "16 digits")], 25)
+assert TEXT["minus numbers"][0].startswith("2x -10 to 10") and all(-10 <= int(x) <= 10 for x in TEXT["minus numbers"][1].split(","))
+assert TEXT["with minus"][1].strip() == "+ OR -: ROLL" and len(str(abs(int(TEXT["15 digits"][1].strip(" ,"))))) == 15 and len(str(int(TEXT["16 digits"][1]))) == 16
 run([tap(ROLL, 4)], [(90, "")], 91)
 assert OUT["D7"][0] is False                              # the noise circuit and the screen are off while asleep
 del PICS[""]

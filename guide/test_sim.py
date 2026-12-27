@@ -17,14 +17,16 @@ spec = importlib.util.spec_from_file_location("trng_code", HERE.parent / "softwa
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 R = random.Random(3)
+PLAIN = [d for d in C.DICE if " to " in d[0]]
+TEXTS = lambda label: ("-" if label[0] == "+" and R.random() < .5 else "") + str(R.randint(10 ** 14, 10 ** 15 - 1)) + ("" if label[0] == "+" else "7")
 CASED = [(c, len(C.CASES[c])) for c in ("code", "Code")]
 cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED, C.HOLD, C.CLOCK, list(C.YEARS)], "jump": [C.jump(k) for k in range(len(C.DICE))],
-         "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS + C.GAMES[:-1] + CASED for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 3000) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
-for label, n in C.DICE + CASED:
+         "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS + C.GAMES[:-1] + CASED + PLAIN for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 3000) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
+for label, n in C.DICE + CASED + [("+-15 DIGITS", 9)]:
     for c in range(1, C.MOST + 1):
         for m in ((0,) if C.group(label) else (0, 1, 2)):
             for _ in range(4):
-                d, left = [R.randint(1, n) for _ in range(c * (C.LOTTO[0] if label == C.PICK else 2 if m else 1))], R.choice([None, 0, 7, R.randint(0, n)])
+                d, left = [TEXTS(label) if label in C.LONG else R.randint(1, n) for _ in range(c * (C.LOTTO[0] if label == C.PICK else 2 if m else 1))], R.choice([None, 0, 7, R.randint(0, n)])
                 one, two = C.result(label, n, c, m, d)
                 cases["result"].append([[label, n, c, m, d], [one, two]])
                 cases["screens"].append([[label, n, c, m, d, left], C.screens(label, n, c, m, d, left)])
@@ -36,7 +38,7 @@ for _ in range(500):                                        # taking things out 
     rolls = [R.randint(1, n - len(gone) - i) for i in range(R.randint(1, min(10, n - len(gone))))]
     cases["draw"].append([rolls, gone, C.draw(rolls, gone)])
 cases["swap"] = []
-for label, n in C.DICE + CASED:
+for label, n in C.DICE + CASED + [("+-15 DIGITS", 9)]:
     if C.group(label):
         out = {}
         cases["swap"].append([label, n, [[C.swap(label, out), label in out, C.prompt(label, n, out)] for _ in range(3)]])
@@ -64,6 +66,7 @@ for(const [v,w] of c.level) if(T.level(v)!==w) bad.push(['level',v,T.level(v),w]
   const k={...base,...ch}, r=new T.Roller(()=>T.gather(k),()=>k.volts12); say[n]=(await r.roll(6,1))[1]; }
  const r=new T.Roller(()=>T.gather(base),()=>12), t=Array(20).fill(0); for(let i=0;i<600;i++) for(const v of (await r.roll(20,10))[0]) t[v-1]++;
  const o={CARD:[]}, got=[]; while(got.length<52) got.push(...(await T.play(r,'CARD',52,5,0,o))[0]); if(!eq([...got].sort((a,b)=>a-b),got.map((_,i)=>i+1))||got.length!==52) bad.push('deck');
+ for(const [l,re] of [['16 DIGITS',/^[1-9]\d{15}$/],['+-15 DIGITS',/^-?[1-9]\d{14}$/]]){const v=[]; for(let i=0;i<40;i++) v.push(...(await T.play(r,l,0,10,0,{}))[0]); const m=v.filter(x=>x[0]==='-').length; if(!v.every(x=>re.test(x))||new Set(v).size!==400||(l[0]==='+'?m<140||m>260:m)) bad.push(['long',l,m]);}
  for(let i=0;i<200;i++){const v=(await T.play(r,T.PICK,49,1,0,{}))[0]; if(v.length!==6||new Set(v).size!==6||v.some((x,j)=>x<1||x>49||j&&x<v[j-1])) bad.push(['lotto',v]);}
  console.log(JSON.stringify({bad:bad.slice(0,5),n:bad.length,say,t})); })();"""
 r = subprocess.run(["node", "-e", js, str(HERE / "sim-core.js")], input=json.dumps(cases), capture_output=True, text=True)

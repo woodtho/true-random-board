@@ -1,6 +1,7 @@
 # True random number board v1.3. Copy this file, words.txt and names.txt onto the XIAO's CIRCUITPY drive.
 # ROLL rolls. DICE picks what to roll (hold it to jump to the next group), HOW MANY picks how many (hold it to go back to 1).
-# MODIFY (printed ADV/DIS on the board) steps through normal, advantage and disadvantage for dice. For a code it picks capitals, small letters or both.
+# MODIFY (printed ADV/DIS on the board) steps through normal, advantage and disadvantage for dice. For a code it picks capitals, small letters or both,
+# and for 16 DIGITS it allows minus numbers.
 # For cards and names it picks one deck that runs down, or a new deck each time. For most other things it turns "no repeats" on and off.
 # Hold DICE while switching on to set the two noise trimmers.
 import time
@@ -12,8 +13,12 @@ import digitalio
 import hashlib
 
 DICE = [("D4", 4), ("D6", 6), ("D8", 8), ("D10", 10), ("D12", 12), ("D20", 20), ("D100", 100), ("COIN", 2),
-        ("1 to 10", 10), ("1 to 100", 100), ("1 to 1000", 1000), ("1 to 1000000", 1000000)]
-# Add your own above, such as ("D3", 3) or ("1 to 37", 37). A name starting with "1 to" gives plain numbers: no total, and no advantage.
+        ("1 to 10", 10), ("1 to 100", 100), ("1 to 1000", 1000), ("1 to 1000000", 1000000),
+        ("-10 to 10", 21), ("-100 to 100", 201), ("-999 to 999", 1999), ("16 DIGITS", 9 * 10 ** 15)]
+# Add your own above, such as ("D3", 3) or ("1 to 37", 37): the name, then how many different results there are (up to 4 billion).
+# A name with "to" in it gives plain numbers, starting from the first one: no total, and no advantage. So ("-5 to 5", 11) works too.
+# Numbers as long as the screen: how many sides the dice for each letter has. The first digit is never 0. MODIFY adds a plus or minus.
+LONG = {"16 DIGITS": [9] + [10] * 15, "+-15 DIGITS": [2, 9] + [10] * 14}
 YEARS = 2000, 2099          # random dates run from 1 January of the first year to 31 December of the last
 CLOCK = 12                  # 12 shows 2:05 PM, 24 shows 14:05
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"               # what a random CODE is made of
@@ -289,6 +294,16 @@ def play(roller, label, sides, count, mode, out):
         balls, top = LOTTO
         dice, why = roller.pick([top - i for i in range(balls)] * count)
         return (None, why) if why else ([n for t in range(0, len(dice), balls) for n in sorted(draw(dice[t:t + balls], []))], None)
+    if label in LONG:                                       # too big to roll in one go, so a dice for each digit. These come back as text
+        size, minus = len(LONG[label]), label[0] == "+"
+        dice, why = roller.pick(LONG[label] * count)
+        if why:
+            return None, why
+        out = []
+        for t in range(0, len(dice), size):
+            d = dice[t + minus:t + size]
+            out.append(("-" if minus and dice[t] == 2 else "") + str(d[0]) + "".join(str(n - 1) for n in d[1:]))
+        return out, None
     if label not in out:
         return roller.roll(sides, count * (2 if mode else 1))
     gone = out[label] if len(out[label]) < sides else []    # all out? Put everything back
@@ -314,6 +329,8 @@ def prompt(label, sides, out):
     """The bottom line while it waits for ROLL."""
     if label in CASES:
         return {"CODE": "UPPERCASE", "code": "lowercase", "Code": "Mixed case"}[label] + ": ROLL"
+    if label in LONG:
+        return "+ OR -: ROLL" if label[0] == "+" else "+ ONLY: ROLL"
     if label in HATS:
         return "%d LEFT: ROLL" % (sides - len(out[label]) or sides) if label in out else "NEW DECK: ROLL" if label == "CARD" else "FULL HAT: ROLL"
     return "NO REPEATS: ROLL" if label in out else "Press ROLL"
@@ -331,7 +348,7 @@ def ends(left, right):
 
 
 def plain(label):
-    return label.startswith("1 to")
+    return " to " in label or label in LONG
 
 
 def group(label):
@@ -378,6 +395,10 @@ def word(label, n):
 
 def spell(label, n):
     """What the number n stands for."""
+    if label in LONG:
+        return n
+    if plain(label):
+        return str(int(label.split(" ")[0]) + n - 1)
     if label == "DATE":
         return date(n)
     if label == "TIME":
@@ -443,7 +464,7 @@ def pages(s):
     parts = s.split(sep)
     for i, word in enumerate(parts):
         word += sep if i < len(parts) - 1 else ""
-        if len((out[-1] + word).rstrip()) > 16:
+        if out[-1] and len((out[-1] + word).rstrip()) > 16:
             out.append("")
         out[-1] += word
     return out
@@ -502,11 +523,15 @@ def main():
     power.on("RANDOM DICE", "Warming up...")
     if adjust:
         setup(screen, roller, keys[0])
-    k, count, mode, case, long, held = FIRST, 1, 0, "CODE", [], None
+    k, count, mode, long, held = FIRST, 1, 0, [], None
+    turn = {"CODE": "code", "code": "Code", "Code": "CODE", "16 DIGITS": "+-15 DIGITS", "+-15 DIGITS": "16 DIGITS"}
+    kind = {"CODE": "CODE", "16 DIGITS": "16 DIGITS"}       # which version of each MODIFY has picked
     out = {h: [] for h in HATS}
 
     def chosen():
-        return (case, len(CASES[case])) if DICE[k][0] == "CODE" else DICE[k]
+        label, sides = DICE[k]
+        label = kind.get(label, label)
+        return label, len(CASES[label]) if label in CASES else sides
 
     def ready(note=""):
         label, sides = chosen()
@@ -544,8 +569,8 @@ def main():
                     elif hit[2]:
                         held = 2, k, time.monotonic()
                         count = count % MOST + 1
-                    elif DICE[k][0] == "CODE":
-                        case = {"CODE": "code", "code": "Code", "Code": "CODE"}[case]
+                    elif DICE[k][0] in kind:
+                        kind[DICE[k][0]] = turn[kind[DICE[k][0]]]
                     elif group(DICE[k][0]):
                         note = swap(DICE[k][0], out)
                     else:
