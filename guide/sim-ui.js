@@ -3,7 +3,7 @@
   "use strict";
   const T = window.TRNG, $ = s => document.querySelector(s), box = $("#sim");
   if (!box) return;
-  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [], step: 0, touched: 0, t: 0, run: 0 };
+  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [], step: 0, touched: 0, t: 0, run: 0, out: {} };
   const K = { noiseA: 0.030, noiseB: 0.030, turnA: 0.85, turnB: 0.85, volts12: 0, broken: "", battery: 3.95 };
   const now = () => performance.now() / 1000, wait = s => new Promise(r => setTimeout(r, s * 1000));
   const say = t => { $("#sim-say").textContent = t; };
@@ -20,7 +20,10 @@
   }
   const picture = () => String.fromCharCode(T.level(K.battery));
   const low = () => K.battery < T.LOW;
-  function ready() { return [T.ends(T.title(T.DICE[S.k][0], S.count, S.mode), picture()), low() ? "LOW BATTERY" : "Press ROLL"]; }
+  function ready(note) {
+    const label = T.DICE[S.k][0];
+    return [T.ends(T.title(label, S.count, S.mode), picture()), low() ? "LOW BATTERY" : note || (S.out[label] && !T.HATS.includes(label) ? "NO REPEATS: ROLL" : "Press ROLL")];
+  }
   function power(on) { S.five = on; K.volts12 = on ? (K.broken === "v12" ? 4.6 : 12.1) : 0; box.classList.toggle("lit", on); if (!on) show(""); }
   async function wake(one, two) {
     const asleep = !S.five, run = S.run;
@@ -31,7 +34,7 @@
   }
   async function start(k = T.FIRST) {
     const run = ++S.run, hold = $("#sim-hold").checked;
-    Object.assign(S, { on: true, k, count: 1, mode: 0, long: [], step: 0, busy: true, setup: false });
+    Object.assign(S, { on: true, k, count: 1, mode: 0, long: [], step: 0, busy: true, setup: false, out: Object.fromEntries(T.HATS.map(h => [h, []])) });
     box.classList.add("on");
     say("Switched on. The noise circuit warms up first.");
     if (!await wake("RANDOM DICE", "Warming up...")) return;
@@ -48,17 +51,17 @@
     if (S.busy) return;
     S.touched = now();
     if (S.setup) { if (which === 0) { S.setup = false; show(...ready()); say("Done. The two sliders stay where you left them."); } return; }
-    const asleep = !S.five;
+    const asleep = !S.five; let note = "";
     S.long = []; S.step = 0;
     if (which === 0) {
       const [label, sides] = T.DICE[S.k], m = T.group(label) ? 0 : S.mode, run = S.run;
       S.busy = true;
       if (!await wake(T.title(label, S.count, m), "Rolling...")) return;
-      const [dice, why] = await roller.roll(sides, S.count * (m ? 2 : 1));
+      const [dice, why] = await T.play(roller, label, sides, S.count, m, S.out), left = S.out[label] && !why ? sides - S.out[label].length : null;
       await wait(0.35);
       if (run !== S.run) return;
-      S.long = why ? [[why, "SEE THE GUIDE"]] : T.screens(label, sides, S.count, m, dice);
-      const all = [...new Set(S.long.map(l => l[0].trim()))], one = all.length > 1 ? S.long.map(l => l.join(" ")).join("; ") : all[0], two = all.length > 1 ? "" : S.long.map(l => l[1]).join("");
+      S.long = why ? [[why, "SEE THE GUIDE"]] : T.screens(label, sides, left === null ? S.count : dice.length, m, dice, left);
+      const all = [...new Set(S.long.map(l => l[0].trim()))], one = label === T.PICK ? label + ": " + S.long.map((l, i) => dice.slice(i * T.LOTTO[0], (i + 1) * T.LOTTO[0]).join(" ")).join("; ") : label === "CARD" ? dice.map(d => T.spell(label, d)).join(", ") + ", " + left + " left" : all.length > 1 ? S.long.map(l => l.join(" ")).join("; ") : all[0], two = all.length > 1 || label === T.PICK || label === "CARD" ? "" : S.long.map(l => l[1]).join("");
       if (!S.long[0][1] && low()) S.long = [[S.long[0][0], "LOW BATTERY"]];
       show(...S.long[0]);
       S.busy = false; S.touched = now();
@@ -71,9 +74,12 @@
       if (which === 1) S.k = (S.k + 1) % T.DICE.length;
       else if (which === 2) S.count = S.count % T.MOST + 1;
       else if (!T.group(T.DICE[S.k][0])) S.mode = (S.mode + 1) % 3;
-      else say("Only dice and coins have advantage and disadvantage.");
+      else {
+        const label = T.DICE[S.k][0]; note = T.swap(label, S.out);
+        say(note === "SHUFFLED" ? "Everything is back in, ready to draw again." : note ? "Repeats are allowed again." : S.out[label] ? "No repeats: nothing comes up twice until everything has." : "That button does nothing for " + label + ".");
+      }
     } else say("That press woke it up. It changes nothing else.");
-    S.busy = true; await wake(...ready()); S.busy = false;
+    S.busy = true; await wake(...ready(note)); S.busy = false;
   }
 
   /* what happened inside the last roll */
@@ -85,18 +91,18 @@
       (why ? "<li class=bad><b>Check.</b> Failed: " + why + ". It tried three times, then stopped. No number is shown.</li>"
         : "<li><b>Check.</b> 12 V is there, both sources are loud enough, neither is stuck or humming, and they don't match each other.</li>" +
           "<li><b>Mix.</b> All the readings go through SHA-256: <code>" + hex + " …</code></li>" +
-          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + sides.toLocaleString("en") + " leaves " + (r.word % sides).toLocaleString("en") + ", plus 1 = <b>" + dice[0].toLocaleString("en") + "</b>" + (T.group(label) > 1 ? ", which stands for <b>" + T.spell(label, dice[0]) + "</b>" : "") + ".</li>");
+          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + r.sides.toLocaleString("en") + " leaves " + (r.word % r.sides).toLocaleString("en") + ", plus 1 = <b>" + (r.word % r.sides + 1).toLocaleString("en") + "</b>" + (label === T.PICK ? ", the first ball. Each ball drawn leaves one fewer for the next" : S.out[label] ? ". Skipping any already out, that's <b>" + T.spell(label, dice[0]) + "</b>" : T.group(label) > 1 ? ", which stands for <b>" + T.spell(label, dice[0]) + "</b>" : "") + ".</li>");
   }
   /* how often each side has come up */
   let kept = { label: "", n: 0, c: [] };
   function tally(label, sides, dice) {
-    if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 36 ? sides : label === "TIME" ? 24 : 20).fill(0) };
+    if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 52 ? sides : label === "TIME" ? 24 : 20).fill(0) };
     dice.forEach(d => { kept.c[Math.floor((d - 1) * kept.c.length / sides)]++; kept.n++; });
     const top = Math.max(...kept.c, 1), fair = kept.n / kept.c.length, el = $("#sim-tally");
-    const n = kept.c.length, dates = label.startsWith("DATE"), few = n < sides, every = label === "TIME" ? 6 : 5;
+    const n = kept.c.length, dates = label.startsWith("DATE"), few = n < sides, every = label === "TIME" ? 6 : label === "CARD" ? 13 : 5;
     const name = i => label === "COIN" ? ["Heads", "Tails"][i] : dates ? String(T.YEARS[0] + Math.floor(i * (T.YEARS[1] + 1 - T.YEARS[0]) / n)) : label === "TIME" ? T.clock(i * 60 + 1).replace(":00", "")
-      : label === "WORD" ? T.spell(label, Math.floor(i * sides / n) + 1)[0] : T.group(label) > 1 ? T.spell(label, i + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
-    el.innerHTML = kept.c.map((c, i) => '<span title="' + name(i) + ": " + c + '"><i style="height:' + (100 * c / top) + '%"></i><em>' + (few && i % every ? "" : name(i).toLocaleString("en")) + "</em></span>").join("") +
+      : label === "WORD" ? T.spell(label, Math.floor(i * sides / n) + 1)[0] : label === "CARD" ? T.spell(label, i + 1) : label === "NAME" || label === "8 BALL" ? T.spell(label, i + 1) : T.group(label) > 1 && label !== T.PICK ? T.spell(label, i + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
+    el.innerHTML = kept.c.map((c, i) => '<span title="' + name(i) + ": " + c + '"><i style="height:' + (100 * c / top) + '%"></i><em>' + ((few || n > 36) && i % every ? "" : label === "CARD" ? name(i).split(" OF ")[1][0] : label === "NAME" || label === "8 BALL" ? i + 1 : name(i).toLocaleString("en")) + "</em></span>").join("") +
       '<b style="bottom:calc(18px + (100% - 18px) * ' + (fair / top) + ')"></b>';
     $("#sim-tally-t").textContent = kept.n + (kept.n === 1 ? " result" : " results") + " with " + label + ". The line is a perfectly even spread.";
   }
@@ -110,7 +116,7 @@
       held = true;
       if (!S.on || S.busy || S.setup || !S.five) return;
       S.k = T.jump(S.k); S.long = []; S.step = 0; S.touched = now(); show(...ready());
-      say("Jumped to " + ["dice", "plain numbers", "dates and times", "words and letters"][T.group(T.DICE[S.k][0])] + ".");
+      say("Jumped to " + ["dice", "plain numbers", "dates and times", "words and letters", "cards and games"][T.group(T.DICE[S.k][0])] + ".");
     }, T.HOLD * 1000); });
     for (const e of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(e, () => { clearTimeout(timer); if (e !== "pointerup") held = false; });
     b.addEventListener("contextmenu", e => e.preventDefault());
@@ -128,7 +134,7 @@
   $("#sim-many").addEventListener("click", async () => {
     if (!S.on || S.busy || S.setup) { say(S.on ? "Finish what it's doing first." : "It's switched off. Use the ON/OFF switch first."); return; }
     const [label, sides] = T.DICE[S.k]; S.busy = true;
-    for (let i = 0; i < 50; i++) { const [d, why] = await roller.roll(sides, 10); if (why) { S.busy = false; press(0); return; } tally(label, sides, d); }
+    for (let n = 0; n < 500;) { const [d, why] = await T.play(roller, label, sides, 10, 0, S.out[label] ? { [label]: [] } : {}); if (why) { S.busy = false; press(0); return; } tally(label, sides, d.slice(0, 500 - n)); n += d.length; }
     S.busy = false; S.touched = now(); say("500 more results added to the chart.");
   });
   box.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => {

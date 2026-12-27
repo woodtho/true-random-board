@@ -183,6 +183,33 @@ for label, change, want in cases:
 
 # 2. good noise is never turned away, and the numbers are even
 SRC.clear(); SRC.update(GOOD)
+# hats: nothing comes out twice until everything has, and every order is equally likely
+for label, n, hand in (("CARD", 52, 5), ("NAME", 8, 3), ("WEEKDAY", 7, 10), ("1 to 100", 100, 1)):
+    for m, start in ((0, []), (0, [2, 5])):
+        out = {label: list(start)}
+        got = []
+        while len(got) + len(start) < n:
+            v, why = C.play(dice, label, n, hand, m, out)
+            assert not why and len(v) == min(hand, n - len(start) - len(got))
+            got += v
+        assert sorted(got + start) == list(range(1, n + 1))
+        assert len(C.play(dice, label, n, hand, m, out)[0]) == min(hand, n) == len(out[label]), "it starts again"
+orders = collections.Counter(tuple(C.play(dice, "HAT", 4, 4, 0, {"HAT": []})[0]) for _ in range(4800))
+chi = sum((v - 200) ** 2 / 200 for v in orders.values())
+print(f"4800 shuffles of 4 things: {len(orders)} of 24 orders seen, chi-squared {chi:.1f} (under 49.7 is normal)")
+assert len(orders) == 24 and chi < 49.7
+balls = collections.Counter()
+for _ in range(400):
+    v = C.play(dice, C.PICK, 49, 10, 0, {})[0]
+    assert len(v) == 60 and all(t == sorted(set(t)) and len(t) == 6 for t in (v[i:i + 6] for i in range(0, 60, 6)))
+    balls.update(v)
+chi = sum((balls[i] - 24000 / 49) ** 2 / (24000 / 49) for i in range(1, 50)) * 48 / 43     # six different balls spread a little more evenly
+print(f"4000 lottery tickets: no doubles, every ball seen, chi-squared {chi:.1f} (under 84.0 is normal)")
+assert set(balls) == set(range(1, 50)) and chi < 84.0
+SRC["A0"] = hiss(0.002)
+out = {"CARD": [1, 2]}
+assert C.play(dice, "CARD", 52, 5, 0, out) == (None, "A TOO QUIET") and out == {"CARD": [1, 2]} and C.play(dice, C.PICK, 49, 1, 0, out) == (None, "A TOO QUIET")
+SRC.update(GOOD)
 N, count = 3000, collections.Counter()
 for _ in range(N // 10):
     v, why = dice.roll(6, 10)
@@ -209,7 +236,7 @@ false = sum(bool(C.fault(*C.gather(dice.a, dice.b), 12.0)) for _ in range(500))
 print(f"good batches wrongly refused: {false} of 500")
 dice.refill = lambda: None                                # the leftover rule on its own: 0xffffffff is skipped, 7 mod 6 + 1 = 2
 real, C.hashlib = C.hashlib, types.SimpleNamespace(new=lambda *a: types.SimpleNamespace(digest=lambda: b"\xff\xff\xff\xff" + b"\x00\x00\x00\x07" * 7))
-assert dice.roll(6, 9) == ([2] * 9, None)
+assert dice.roll(6, 9) == ([2] * 9, None) and dice.pick([6, 5, 4]) == ([2, 3, 4], None)
 C.hashlib = real
 # the words on the screen, for every kind of roll
 for args, want in ((("D20", 20, 1, 0, [17]), ("D20           17", "")), (("D20", 20, 1, 1, [6, 17]), ("D20 ADV       17", "6 and 17")), (("D20", 20, 1, 2, [6, 17]), ("D20 DIS        6", "6 and 17")),
@@ -241,28 +268,38 @@ assert C.screens("DATE", 0, 1, 0, [60]) == [("DATE", "TUE 29 FEB 2000")]
 assert C.screens("DATE+TIME", 0, 1, 0, [last_moment]) == [("THU 31 DEC 2099", "11:59 PM")]
 assert C.screens("DATE+TIME", 0, 10, 0, [last_moment] * 10)[9] == ("31 DEC 2099  #10", "11:59 PM")
 assert C.screens("MONTH", 12, 2, 0, [9, 11]) == [("2 MONTHS", "SEPTEMBER, "), ("2 MONTHS", "NOVEMBER")]
-assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 11, 12, 16, 17, 19)] == ["1 to 10", "1 to 10", "DATE", "DATE", "WORD", "WORD", "D4", "D4"]
+assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 11, 12, 16, 17, 19, 20, 23)] == ["1 to 10", "1 to 10", "DATE", "DATE", "WORD", "WORD", "CARD", "CARD", "D4", "D4"]
 # words and codes
 listed = (HERE / "words.txt").read_text(encoding="ascii").upper().split("\n")[:-1]
-assert [C.word(i + 1) for i in range(len(C.SPOTS))] == listed == sorted(set(listed)), "every word is usable, sorted and listed once"
+assert [C.word("WORD", i + 1) for i in range(len(C.SPOTS["WORD"]))] == listed == sorted(set(listed)), "every word is usable, sorted and listed once"
 assert C.screens("CODE", 36, 8, 0, [11, 1, 36, 27, 26, 2, 3, 4]) == [("CODE, 8 LONG", "KA90ZBCD")] and C.result("CODE", 36, 1, 0, [36]) == ("CODE, 1 LONG", "9")
 assert C.screens("WORD", 0, 2, 0, [listed.index("ZOO") + 1, listed.index("ROLLER COASTER") + 1]) == [("2 WORDS", "ZOO, "), ("2 WORDS", "ROLLER COASTER")]
 with tempfile.TemporaryDirectory() as t:                  # someone else's list: Windows line ends, gaps, no last line end, and words that can't be used
     os.chdir(t)
-    assert not len(C.find_words())                        # no file at all
+    assert not len(C.find("words.txt"))                        # no file at all
     Path("words.txt").write_bytes("Alice\r\n\r\n  bob \r\ncaf\u00e9\r\nsalt, pepper\r\nfar too long for the screen\r\nHot Dog".encode())
-    ours, C.SPOTS = C.SPOTS, C.find_words()
-    assert [C.word(i + 1) for i in range(len(C.SPOTS))] == ["ALICE", "BOB", "HOT DOG"]
+    ours, C.SPOTS = C.SPOTS, {"WORD": C.find("words.txt")}
+    assert [C.word("WORD", i + 1) for i in range(len(C.SPOTS["WORD"]))] == ["ALICE", "BOB", "HOT DOG"]
     C.SPOTS = ours
     os.chdir(HERE)
+# cards, names, the 8 ball and the lottery
+deck = [C.spell("CARD", n) for n in range(1, 53)]
+assert len(set(deck)) == len({C.short(n) for n in range(1, 53)}) == 52 and deck[0] == "ACE OF SPADES" and deck[-1] == "KING OF CLUBS"
+for n in range(1, 53):
+    r, s = deck[n - 1].split(" OF ")
+    assert C.short(n) == (r if r.isdigit() else r[0]) + s[0]
+assert C.screens("CARD", 52, 1, 0, [38], 47) == [("QUEEN OF", "DIAMONDS 47 LEFT")] and C.screens("CARD", 52, 3, 0, [38, 23, 1], 0) == [("3 CARDS   0 LEFT", "QD 10H AS")]
+assert C.screens(C.PICK, 49, 1, 0, [3, 12, 19, 27, 33, 45]) == [(" 3 12 19    6/49", "27 33 45")]
+assert C.screens(C.PICK, 49, 2, 0, [3, 12, 19, 27, 33, 45, 1, 2, 3, 4, 5, 49])[1] == (" 1  2  3      #2", " 4  5 49")
+assert len(set(C.BALL)) == 20 and max(map(len, C.BALL)) <= 16
 print(f"all {len(listed)} words read back correctly, and an untidy list is coped with")
 for label, n in C.DICE:                                   # nothing ever runs off the top line, or off the bottom one except long lists
     for c in range(1, C.MOST + 1):
         for m in (0,) if C.group(label) else range(3):    # only dice have advantage
             one, two = C.result(label, n, c, m, [1 if label == "COIN" else n] * (c * (2 if m else 1)))
             assert len(one) <= 16 and (len(two) <= 16 or not m or C.group(label)), (one, two)
-            for v in (n, rnd.randint(1, n), rnd.randint(1, n)):
-                assert all(len(x) <= 16 and len(y.rstrip()) <= 16 for x, y in C.screens(label, n, c, m, [v] * (c * (2 if m else 1)))), (label, c, v)
+            for v, left in ((n, None), (rnd.randint(1, n), 0), (rnd.randint(1, n), n - 1)):
+                assert all(len(x) <= 16 and len(y.rstrip(", ")) <= 16 for x, y in C.screens(label, n, c, m, [v] * (c * (C.LOTTO[0] if label == C.PICK else 2 if m else 1)), left)), (label, c, v)
 assert C.pages("6+14+4+16+1+17+6+19+19+7") == ["6+14+4+16+1+17+", "6+19+19+7"] and C.pages("") == [""] and C.pages("H T H") == ["H T H"]
 assert C.pages("436890, 316914, 960661") == ["436890, 316914, ", "960661"]
 for n, sep in ((100, "+"), (1000000, ", ")):
@@ -297,12 +334,15 @@ numbers = [tap(KIND, 4 + i / 2) for i in range(9)] + [tap(ADV, 9), tap(ROLL, 10)
 run(numbers, [(9.5, "plain numbers"), (11.5, "1 to 1000"), (14.5, "1 to a million"), (18.2, "three at once")], 20)
 assert TEXT["1 to 1000"][0].strip() == "1 to 1000" and 1 <= int(TEXT["1 to 1000"][1]) <= 1000 and "ADV" not in TEXT["plain numbers"][0]
 hold = lambda t: (KIND, t, t + 1)
-run([hold(4), hold(6), tap(ROLL, 8), tap(KIND, 10), tap(ROLL, 11), tap(KIND, 13), tap(ROLL, 14), tap(MANY, 16), tap(MANY, 16.5), tap(ROLL, 18), hold(300), tap(ADV, 303), hold(305), tap(ROLL, 307), tap(KIND, 311), tap(ROLL, 313), hold(316)],
-    [(5.3, "held: numbers"), (7.3, "held: dates"), (9.5, "a date"), (12.5, "a time"), (15.5, "date and time"), (19.4, "three of them"), (21.9, "the second"), (302, "woken by a hold"), (306.8, "held: words"), (308.5, "three words"), (314.5, "a code"), (318, "held: dice")], 319)
+run([hold(4), hold(6), tap(ROLL, 8), tap(KIND, 10), tap(ROLL, 11), tap(KIND, 13), tap(ROLL, 14), tap(MANY, 16), tap(MANY, 16.5), tap(ROLL, 18), hold(300), tap(ADV, 303), hold(305), tap(ROLL, 307), tap(KIND, 311), tap(ROLL, 313), hold(316), tap(ROLL, 318), tap(ADV, 320), tap(ROLL, 322), tap(KIND, 324), tap(ROLL, 325), tap(ROLL, 327), tap(ROLL, 329), tap(KIND, 332), tap(ROLL, 333), tap(KIND, 336), tap(ROLL, 337), hold(341), hold(343), tap(ADV, 345), tap(ROLL, 347), tap(ADV, 349)],
+    [(5.3, "held: numbers"), (7.3, "held: dates"), (9.5, "a date"), (12.5, "a time"), (15.5, "date and time"), (19.4, "three of them"), (21.9, "the second"), (302, "woken by a hold"), (306.8, "held: words"), (308.5, "three words"), (314.5, "a code"), (317.5, "held: games"), (319.5, "three cards"), (321, "shuffled"), (323.5, "after a shuffle"), (326.5, "three names"), (330.5, "the last two"), (334.5, "8 ball"), (338.5, "lottery"), (342.5, "held: dice"), (346, "no repeats"), (348.5, "numbers, no repeats"), (350, "repeats again")], 351)
 assert TEXT["held: numbers"][0].startswith("1 to 10 ") and TEXT["held: dates"][0].startswith("DATE ") and TEXT["held: dice"][0].startswith("3D4 ")
 assert TEXT["woken by a hold"][0].startswith("3 DATE+TIMES") and TEXT["three of them"][0].endswith("#1") and TEXT["the second"][0].endswith("#2")
 assert TEXT["held: words"][0].startswith("3 WORDS ") and TEXT["three words"][1].split(",")[0].strip() in listed
 assert TEXT["a code"][0].strip() == "CODE, 3 LONG" and len(TEXT["a code"][1].strip()) == 3 and set(TEXT["a code"][1].strip()) <= set(C.CHARS)
+assert TEXT["three cards"][0] == TEXT["after a shuffle"][0] == "3 CARDS  49 LEFT" and TEXT["shuffled"][1].strip() == "SHUFFLED"
+assert TEXT["three names"][0] == "3 NAMES   5 LEFT" and TEXT["the last two"][0] == "2 NAMES   0 LEFT" and TEXT["lottery"][0].endswith("#1")
+assert TEXT["no repeats"][1] == "NO REPEATS: ROLL" and len(set(TEXT["numbers, no repeats"][1].split(","))) == 3 and TEXT["repeats again"][1].strip() == "REPEATS ALLOWED"
 datetime.datetime.strptime(TEXT["a date"][1].strip(), "%a %d %b %Y"), datetime.datetime.strptime(TEXT["a time"][1].strip(), "%I:%M %p")
 run([tap(ROLL, 4)], [(90, "")], 91)
 assert OUT["D7"][0] is False                              # the noise circuit and the screen are off while asleep

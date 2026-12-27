@@ -51,7 +51,7 @@ html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 (H.DOCS / "index.html").write_text(html, encoding="utf-8")
 for f in ("sim-core.js", "sim-ui.js"):
     (H.DOCS / f).write_bytes((H.HERE / f).read_bytes())
-(H.DOCS / "words.js").write_text("window.WORDLIST=" + json.dumps((H.HERE.parent / "software" / "words.txt").read_text(encoding="ascii")) + ";\n", encoding="utf-8", newline="\n")
+(H.DOCS / "words.js").write_text("".join(f"window.{k}LIST={json.dumps((H.HERE.parent / 'software' / f).read_text(encoding='ascii'))};\n" for k, f in (("WORD", "words.txt"), ("NAME", "names.txt"))), encoding="utf-8", newline="\n")
 pack = lambda x: json.dumps(x, separators=(",", ":"))
 routes = json.loads((H.HERE / "signals.json").read_text(encoding="utf-8"))
 (H.DOCS / "watch.js").write_text(f"window.SIGNALS={pack({k: [r['line'] for r in v] for k, v in routes.items()})};\nwindow.PLACES={pack({k: v['box'] for k, v in H.POS.items()})};\n" + (H.HERE / "watch.js").read_text(encoding="utf-8"), encoding="utf-8")

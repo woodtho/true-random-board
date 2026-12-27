@@ -12,22 +12,33 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 for m in ("analogio", "board", "digitalio"):
     sys.modules[m] = types.ModuleType(m)
-os.chdir(HERE.parent / "software")                          # words.txt is there
+os.chdir(HERE.parent / "software")                          # words.txt and names.txt are there
 spec = importlib.util.spec_from_file_location("trng_code", HERE.parent / "software" / "code.py")
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 R = random.Random(3)
 cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED, C.HOLD, C.CLOCK, list(C.YEARS)], "jump": [C.jump(k) for k in range(len(C.DICE))],
-         "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 1500) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
+         "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS + C.GAMES[:-1] for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 3000) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
 for label, n in C.DICE:
     for c in range(1, C.MOST + 1):
         for m in ((0,) if C.group(label) else (0, 1, 2)):
             for _ in range(4):
-                d = [R.randint(1, n) for _ in range(c * (2 if m else 1))]
+                d, left = [R.randint(1, n) for _ in range(c * (C.LOTTO[0] if label == C.PICK else 2 if m else 1))], R.choice([None, 0, 7, R.randint(0, n)])
                 one, two = C.result(label, n, c, m, d)
                 cases["result"].append([[label, n, c, m, d], [one, two]])
-                cases["screens"].append([[label, n, c, m, d], C.screens(label, n, c, m, d)])
+                cases["screens"].append([[label, n, c, m, d, left], C.screens(label, n, c, m, d, left)])
                 cases["pages"].append([two, C.pages(two)])
+cases["draw"] = []
+for _ in range(500):                                        # taking things out of a hat
+    n = R.randint(1, 60)
+    gone = R.sample(range(1, n + 1), R.randint(0, n - 1))
+    rolls = [R.randint(1, n - len(gone) - i) for i in range(R.randint(1, min(10, n - len(gone))))]
+    cases["draw"].append([rolls, gone, C.draw(rolls, gone)])
+cases["swap"] = []
+for label, _ in C.DICE:
+    if C.group(label):
+        out = {}
+        cases["swap"].append([label, [[C.swap(label, out), label in out] for _ in range(3)]])
 for _ in range(120):
     s, k = R.choice([0.01, .05, .07, .2, .3, .55, .7, 1.5]), R.choice([0, 0, .3, .7, 1])
     a = [max(0, min(65535, int((1.58 + R.gauss(0, s)) * C.VOLT))) for _ in range(512)]
@@ -45,17 +56,20 @@ for(const [a,w] of c.screens) if(!eq(T.screens(...a),w)) bad.push(["screens",a,T
 if(!eq(c.jump,T.DICE.map((_,k)=>T.jump(k)))) bad.push("jump"); for(const [l,n,w] of c.spell) if(T.spell(l,n)!==w) bad.push(["spell",l,n,T.spell(l,n),w]);
 for(const [a,w] of c.pages) if(!eq(T.pages(a),w)) bad.push(['pages',a,w]);
 for(const [a,b,v,w] of c.fault){const g=T.fault(a,b,v); if(g!==w) bad.push(['fault',v,g,w]);}
+for(const [r,g,w] of c.draw) if(!eq(T.draw(r,g),w)) bad.push(['draw',r,g,w]); for(const [l,w] of c.swap){const o={}, g=[0,1,2].map(()=>[T.swap(l,o),!!o[l]]); if(!eq(g,w)) bad.push(['swap',l,g,w]);}
 for(const [v,w] of c.level) if(T.level(v)!==w) bad.push(['level',v,T.level(v),w]);
 (async()=>{ const base={noiseA:.03,noiseB:.03,turnA:.88,turnB:.88,volts12:12,broken:''}, say={};
  for(const [n,ch] of Object.entries({good:{},q1:{broken:'q1'},hum:{broken:'hum'},copy:{broken:'copy'},no12:{volts12:0.4},quiet:{turnB:0,noiseB:.012},loud:{turnA:1,noiseA:.05}})){
   const k={...base,...ch}, r=new T.Roller(()=>T.gather(k),()=>k.volts12); say[n]=(await r.roll(6,1))[1]; }
  const r=new T.Roller(()=>T.gather(base),()=>12), t=Array(20).fill(0); for(let i=0;i<600;i++) for(const v of (await r.roll(20,10))[0]) t[v-1]++;
+ const o={CARD:[]}, got=[]; while(got.length<52) got.push(...(await T.play(r,'CARD',52,5,0,o))[0]); if(!eq([...got].sort((a,b)=>a-b),got.map((_,i)=>i+1))||got.length!==52) bad.push('deck');
+ for(let i=0;i<200;i++){const v=(await T.play(r,T.PICK,49,1,0,{}))[0]; if(v.length!==6||new Set(v).size!==6||v.some((x,j)=>x<1||x>49||j&&x<v[j-1])) bad.push(['lotto',v]);}
  console.log(JSON.stringify({bad:bad.slice(0,5),n:bad.length,say,t})); })();"""
 r = subprocess.run(["node", "-e", js, str(HERE / "sim-core.js")], input=json.dumps(cases), capture_output=True, text=True)
 if r.returncode:
     sys.exit(r.stderr)
 o = json.loads(r.stdout)
-print(f"compared with code.py: {len(cases['result'])} rolls, {len(cases['pages'])} lists, {len(cases['spell'])} dates, times and words, {len(cases['fault'])} noise checks {dict(collections.Counter(str(f[3])[:9] for f in cases['fault']))}, {len(cases['level'])} battery levels: {o['n']} differences")
+print(f"compared with code.py: {len(cases['result'])} rolls, {len(cases['pages'])} lists, {len(cases['spell'])} dates, times and words, {len(cases['draw'])} draws from a hat, {len(cases['fault'])} noise checks {dict(collections.Counter(str(f[3])[:9] for f in cases['fault']))}, {len(cases['level'])} battery levels: {o['n']} differences")
 print("simulated faults:", o["say"])
 chi = sum((x - 300) ** 2 / 300 for x in o["t"])
 print(f"6000 simulated D20: chi-squared {chi:.1f} (under 43.8 is normal)")

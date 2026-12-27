@@ -1,5 +1,6 @@
-# True random number board v1.3. Copy this file and words.txt onto the XIAO's CIRCUITPY drive.
-# ROLL rolls. DICE picks what to roll (hold it to jump from dice to numbers to dates to words), HOW MANY picks how many, ADV/DIS steps through normal, advantage and disadvantage.
+# True random number board v1.3. Copy this file, words.txt and names.txt onto the XIAO's CIRCUITPY drive.
+# ROLL rolls. DICE picks what to roll (hold it to jump to the next group), HOW MANY picks how many.
+# ADV/DIS steps through normal, advantage and disadvantage for dice. For most other things it turns "no repeats" on and off, and for cards and names it shuffles.
 # Hold DICE while switching on to set the two noise trimmers.
 import time
 from array import array
@@ -15,6 +16,7 @@ DICE = [("D4", 4), ("D6", 6), ("D8", 8), ("D10", 10), ("D12", 12), ("D20", 20), 
 YEARS = 2000, 2099          # random dates run from 1 January of the first year to 31 December of the last
 CLOCK = 12                  # 12 shows 2:05 PM, 24 shows 14:05
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"               # what a random CODE is made of
+LOTTO = 6, 49               # how many balls (up to 8), and the highest number (up to 99)
 FIRST = 1                   # which of those it starts on: 0 is the D4, 1 is the D6, and so on
 MOST = 10                   # the most dice at once
 SAMPLES = 512               # readings taken from each noise source for every roll
@@ -27,6 +29,11 @@ LOW, FULL = 3.5, 4.1        # battery volts
 VOLT = 65535 / 3.3
 MODES = ("", "ADV", "DIS")
 DAYS = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+RANKS = ("ACE", "2", "3", "4", "5", "6", "7", "8", "9", "10", "JACK", "QUEEN", "KING")
+SUITS = ("SPADES", "HEARTS", "DIAMONDS", "CLUBS")
+BALL = ("YES", "OH YES", "FOR SURE", "YES DEFINITELY", "LOOKS GOOD", "GO FOR IT", "I THINK SO", "COUNT ON IT",
+        "NO", "NOPE", "NO WAY", "NOT A CHANCE", "I DOUBT IT", "BETTER NOT", "NOT THIS TIME", "DREAM ON",
+        "MAYBE", "ASK AGAIN", "HARD TO SAY", "TOO SOON TO SAY")          # 8 yes, 8 no, 4 not sure
 MONTHS = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER")
 
 
@@ -40,24 +47,28 @@ SPAN = before(YEARS[1] + 1) - before(YEARS[0])              # how many different
 DATES = [("DATE", SPAN), ("TIME", 1440), ("DATE+TIME", SPAN * 1440), ("WEEKDAY", 7), ("MONTH", 12)]
 
 
-def find_words():
-    """Where each word starts in words.txt, which has one on each line. Skips any the screen can't show or that would upset a list."""
+def find(file):
+    """Where each word starts in a file with one on each line. Skips any the screen can't show or that would upset a list."""
     spots, at = array("L"), 0
     try:
-        with open("words.txt", "rb") as f:
+        with open(file, "rb") as f:
             for line in f:
                 w = line.strip()
                 if 0 < len(w) <= 16 and max(w) < 127 and b"," not in w and b"+" not in w:
                     spots.append(at)
                 at += len(line)
-    except OSError:                                         # no words.txt: everything else still works
+    except OSError:                                         # no such file: everything else still works
         pass
     return spots
 
 
-SPOTS = find_words()
-LETTERS = ([("WORD", len(SPOTS))] if SPOTS else []) + [("CODE", len(CHARS)), ("LETTER", 26)]
-DICE += DATES + LETTERS                                     # each is rolled like a dice with that many sides, then put into words
+FILES = {"WORD": "words.txt", "NAME": "names.txt"}
+SPOTS = {k: find(FILES[k]) for k in FILES}
+LETTERS = ([("WORD", len(SPOTS["WORD"]))] if SPOTS["WORD"] else []) + [("CODE", len(CHARS)), ("LETTER", 26)]
+PICK = "LOTTO %d/%d" % LOTTO
+GAMES = [("CARD", 52)] + ([("NAME", len(SPOTS["NAME"]))] if SPOTS["NAME"] else []) + [("8 BALL", len(BALL)), (PICK, LOTTO[1])]
+HATS = [g[0] for g in GAMES if g[0] in ("CARD", "NAME")]    # these never repeat until everything has come out
+DICE += DATES + LETTERS + GAMES                             # each is rolled like a dice with that many sides, then put into words
 
 
 class Screen:
@@ -238,20 +249,64 @@ class Roller:
 
     def roll(self, sides, count):
         """(a list of count numbers from 1 to sides, None), every side equally likely; or (None, the fault)."""
+        return self.pick([sides] * count)
+
+    def pick(self, sides):
+        """The same, for a list of dice that may each have a different number of sides."""
         why = self.refill()
         if why:
             return None, why
-        limit = 4294967296 // sides * sides
         out, block = [], 0
         while True:
             words = hashlib.new("sha256", bytes((block,)) + self.pool).digest()     # the pool itself is never shown
             block += 1
             for i in range(0, 32, 4):
                 v = int.from_bytes(words[i:i + 4], "big")
-                if v < limit:                               # the few left over at the top would favour small numbers
-                    out.append(v % sides + 1)
-                    if len(out) == count:
+                if v < 4294967296 // sides[len(out)] * sides[len(out)]:     # the few left over at the top would favour small numbers
+                    out.append(v % sides[len(out)] + 1)
+                    if len(out) == len(sides):
                         return out, None
+
+
+def draw(rolls, gone):
+    """Take things out of a hat. A roll of n takes the nth one still in it, skipping those already gone."""
+    new = []
+    for n in rolls:
+        for g in sorted(gone + new):
+            if n >= g:
+                n += 1
+        new.append(n)
+    return new
+
+
+def play(roller, label, sides, count, mode, out):
+    """(the numbers, None) or (None, the fault). out holds what has already come out, for each choice that mustn't repeat."""
+    if label == PICK:                                       # each ticket starts with every ball
+        balls, top = LOTTO
+        dice, why = roller.pick([top - i for i in range(balls)] * count)
+        return (None, why) if why else ([n for t in range(0, len(dice), balls) for n in sorted(draw(dice[t:t + balls], []))], None)
+    if label not in out:
+        return roller.roll(sides, count * (2 if mode else 1))
+    gone = out[label] if len(out[label]) < sides else []    # all out? Put everything back
+    dice, why = roller.pick([sides - len(gone) - i for i in range(min(count, sides - len(gone)))])
+    if why:
+        return None, why
+    dice = draw(dice, gone)
+    out[label] = gone + dice
+    return dice, None
+
+
+def swap(label, out):
+    """ADV/DIS, for anything but dice. Returns what to say."""
+    if label in HATS:
+        out[label] = []
+        return "SHUFFLED"
+    if label in out:
+        del out[label]
+        return "REPEATS ALLOWED"
+    if group(label) < 4 and label != "CODE":
+        out[label] = []
+    return ""
 
 
 def button(pin):
@@ -270,8 +325,8 @@ def plain(label):
 
 
 def group(label):
-    """0 dice, 1 plain numbers, 2 dates and times, 3 words and letters. Only dice have totals and advantage."""
-    return 1 if plain(label) else 2 if label in [d[0] for d in DATES] else 3 if label in [d[0] for d in LETTERS] else 0
+    """0 dice, 1 plain numbers, 2 dates and times, 3 words and letters, 4 cards and games. Only dice have totals and advantage."""
+    return 1 if plain(label) else 2 if label in [d[0] for d in DATES] else 3 if label in [d[0] for d in LETTERS] else 4 if label in [d[0] for d in GAMES] else 0
 
 
 def jump(k):
@@ -304,10 +359,10 @@ def clock(n):
     return "%02d:%02d" % (h, m) if CLOCK == 24 else "%d:%02d %s" % (h % 12 or 12, m, "PM" if h > 11 else "AM")
 
 
-def word(n):
-    """Word n from words.txt."""
-    with open("words.txt", "rb") as f:
-        f.seek(SPOTS[n - 1])
+def word(label, n):
+    """Word n from words.txt, or name n from names.txt."""
+    with open(FILES[label], "rb") as f:
+        f.seek(SPOTS[label][n - 1])
         return str(f.readline().strip(), "ascii").upper()
 
 
@@ -319,15 +374,25 @@ def spell(label, n):
         return clock(n)
     if label == "DATE+TIME":
         return date((n - 1) // 1440 + 1) + " " + clock((n - 1) % 1440 + 1)
-    if label == "WORD":
-        return word(n)
+    if label in FILES:
+        return word(label, n)
+    if label == "CARD":
+        return RANKS[(n - 1) % 13] + " OF " + SUITS[(n - 1) // 13]
+    if label == "8 BALL":
+        return BALL[n - 1]
     if label == "CODE":
         return CHARS[n - 1]
     return DAYS[n - 1] if label == "WEEKDAY" else MONTHS[n - 1] if label == "MONTH" else chr(64 + n) if label == "LETTER" else str(n)
 
 
+def short(n):
+    """A card in two or three letters, such as QH or 10S."""
+    rank = RANKS[(n - 1) % 13]
+    return (rank if rank[0] in "123456789" else rank[0]) + SUITS[(n - 1) // 13][0]
+
+
 def title(label, count, mode):
-    if plain(label):
+    if plain(label) or label in ("8 BALL", PICK):
         return label if count == 1 else "%dx %s" % (count, label)
     if label == "CODE":                                     # HOW MANY sets its length
         return "CODE, %d LONG" % count
@@ -341,6 +406,8 @@ def result(label, sides, count, mode, dice):
     """The two lines for a roll. With advantage everything is rolled twice, and the better (or worse) total counts."""
     sets = [dice[i:i + count] for i in range(0, len(dice), count)]
     name = title(label, count, mode)
+    if label == "CARD" and count > 1:
+        return name, " ".join(short(v) for v in dice)
     if group(label):
         return name, ("" if label == "CODE" else ", ").join(spell(label, v) for v in dice)
     if label == "COIN":                                     # 1 is heads
@@ -372,10 +439,23 @@ def pages(s):
     return out
 
 
-def screens(label, sides, count, mode, dice):
-    """Everything to show for a roll, as a list of (top line, bottom line). They take turns. Each date gets a screen of its own."""
+def screens(label, sides, count, mode, dice, left=None):
+    """Everything to show for a roll, as a list of (top line, bottom line). They take turns. Each date gets a screen of its own.
+    left is how many are still in the hat, if there is one."""
+    tail = "" if left is None else "%d LEFT" % left
+    if label == "CARD" and count == 1:
+        rank, suit = spell(label, dice[0]).split(" OF ")
+        return [(rank + " OF", ends(suit, tail) if tail else suit)]
+    if label == PICK:                                       # half the balls on each line
+        out, balls, half = [], LOTTO[0], (LOTTO[0] + 1) // 2
+        for t in range(0, len(dice), balls):
+            nums = ["%2d" % n for n in dice[t:t + balls]]
+            out.append((ends(" ".join(nums[:half]), "#%d" % (t // balls + 1) if count > 1 else "%d/%d" % LOTTO), " ".join(nums[half:])))
+        return out
     if label not in ("DATE", "DATE+TIME"):
         one, two = result(label, sides, count, mode, dice)
+        if tail and len(one) + len(tail) < 16:
+            one = ends(one, tail)
         return [(one, p) for p in pages(two)]
     out = []
     for i, v in enumerate(dice):
@@ -414,8 +494,12 @@ def main():
         setup(screen, roller, keys[0])
     k, count, mode, long, held = FIRST, 1, 0, [], None
 
-    def ready():
-        return ends(title(DICE[k][0], count, mode), power.picture()), "LOW BATTERY" if power.low() else "Press ROLL"
+    out = {h: [] for h in HATS}
+
+    def ready(note=""):
+        label = DICE[k][0]
+        note = note or ("NO REPEATS: ROLL" if label in out and label not in HATS else "Press ROLL")
+        return ends(title(label, count, mode), power.picture()), "LOW BATTERY" if power.low() else note
 
     screen.show(*ready())
     was, touched, step = [key.value for key in keys], time.monotonic(), 0
@@ -429,23 +513,27 @@ def main():
                 label, sides = DICE[k]
                 m = 0 if group(label) else mode
                 power.on(title(label, count, m), "Rolling...")
-                dice, why = roller.roll(sides, count * (2 if m else 1))
-                long = [(why, "SEE THE GUIDE")] if why else screens(label, sides, count, m, dice)
+                dice, why = play(roller, label, sides, count, m, out)
+                hat = label in out and not why              # near the end there may be fewer left than you asked for
+                long = [(why, "SEE THE GUIDE")] if why else screens(label, sides, len(dice) if hat else count, m, dice, sides - len(out[label]) if hat else None)
                 for one, two in long:
                     print(one, "|", two)
                 if not long[0][1] and power.low():
                     long = [(long[0][0], "LOW BATTERY")]
                 screen.show(*long[0])
             else:
+                note = ""
                 if not asleep:                              # the press that wakes it changes nothing
                     if hit[1]:
                         held = k, time.monotonic()
                         k = (k + 1) % len(DICE)
                     elif hit[2]:
                         count = count % MOST + 1
-                    elif not group(DICE[k][0]):
+                    elif group(DICE[k][0]):
+                        note = swap(DICE[k][0], out)
+                    else:
                         mode = (mode + 1) % 3
-                power.on(*ready())
+                power.on(*ready(note))
             touched, step = time.monotonic(), 0
         elif held and now[1]:
             held = None                                     # DICE was let go
