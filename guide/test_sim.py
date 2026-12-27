@@ -2,6 +2,7 @@
 import collections
 import importlib.util
 import json
+import os
 import random
 import subprocess
 import sys
@@ -11,12 +12,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 for m in ("analogio", "board", "digitalio"):
     sys.modules[m] = types.ModuleType(m)
+os.chdir(HERE.parent / "software")                          # words.txt is there
 spec = importlib.util.spec_from_file_location("trng_code", HERE.parent / "software" / "code.py")
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 R = random.Random(3)
 cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED, C.HOLD, C.CLOCK, list(C.YEARS)], "jump": [C.jump(k) for k in range(len(C.DICE))],
-         "spell": [[w, n, C.spell(w, n)] for w, top in C.WORDS for n in {1, top, *(R.randint(1, top) for _ in range(3000))}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
+         "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 1500) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
 for label, n in C.DICE:
     for c in range(1, C.MOST + 1):
         for m in ((0,) if C.group(label) else (0, 1, 2)):

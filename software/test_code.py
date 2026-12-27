@@ -7,8 +7,10 @@ import collections
 import datetime
 import importlib.util
 import math
+import os
 import random
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -143,6 +145,7 @@ PRESSES, SHOTS, PICS, END = [], [], {}, [0]
 mod("analogio", AnalogIn=Analog)
 mod("board", A0="A0", A1="A1", A2="A2", D7="D7", VBATT="VB", READ_BATT_ENABLE="P14", CHARGE_RATE="P13", **{f"D{i}": f"D{i}" for i in (3, 4, 5, 6, 8, 9, 10)})
 mod("digitalio", DigitalInOut=Pin, Pull=types.SimpleNamespace(UP="up"))
+os.chdir(HERE)                                            # words.txt is here
 spec = importlib.util.spec_from_file_location("trng_code", HERE / "code.py")
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
@@ -238,10 +241,24 @@ assert C.screens("DATE", 0, 1, 0, [60]) == [("DATE", "TUE 29 FEB 2000")]
 assert C.screens("DATE+TIME", 0, 1, 0, [last_moment]) == [("THU 31 DEC 2099", "11:59 PM")]
 assert C.screens("DATE+TIME", 0, 10, 0, [last_moment] * 10)[9] == ("31 DEC 2099  #10", "11:59 PM")
 assert C.screens("MONTH", 12, 2, 0, [9, 11]) == [("2 MONTHS", "SEPTEMBER, "), ("2 MONTHS", "NOVEMBER")]
-assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 11, 12, 17)] == ["1 to 10", "1 to 10", "DATE", "DATE", "D4", "D4"]
+assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 11, 12, 16, 17, 19)] == ["1 to 10", "1 to 10", "DATE", "DATE", "WORD", "WORD", "D4", "D4"]
+# words and codes
+listed = (HERE / "words.txt").read_text(encoding="ascii").upper().split("\n")[:-1]
+assert [C.word(i + 1) for i in range(len(C.SPOTS))] == listed == sorted(set(listed)), "every word is usable, sorted and listed once"
+assert C.screens("CODE", 36, 8, 0, [11, 1, 36, 27, 26, 2, 3, 4]) == [("CODE, 8 LONG", "KA90ZBCD")] and C.result("CODE", 36, 1, 0, [36]) == ("CODE, 1 LONG", "9")
+assert C.screens("WORD", 0, 2, 0, [listed.index("ZOO") + 1, listed.index("ROLLER COASTER") + 1]) == [("2 WORDS", "ZOO, "), ("2 WORDS", "ROLLER COASTER")]
+with tempfile.TemporaryDirectory() as t:                  # someone else's list: Windows line ends, gaps, no last line end, and words that can't be used
+    os.chdir(t)
+    assert not len(C.find_words())                        # no file at all
+    Path("words.txt").write_bytes("Alice\r\n\r\n  bob \r\ncaf\u00e9\r\nsalt, pepper\r\nfar too long for the screen\r\nHot Dog".encode())
+    ours, C.SPOTS = C.SPOTS, C.find_words()
+    assert [C.word(i + 1) for i in range(len(C.SPOTS))] == ["ALICE", "BOB", "HOT DOG"]
+    C.SPOTS = ours
+    os.chdir(HERE)
+print(f"all {len(listed)} words read back correctly, and an untidy list is coped with")
 for label, n in C.DICE:                                   # nothing ever runs off the top line, or off the bottom one except long lists
     for c in range(1, C.MOST + 1):
-        for m in range(3):
+        for m in (0,) if C.group(label) else range(3):    # only dice have advantage
             one, two = C.result(label, n, c, m, [1 if label == "COIN" else n] * (c * (2 if m else 1)))
             assert len(one) <= 16 and (len(two) <= 16 or not m or C.group(label)), (one, two)
             for v in (n, rnd.randint(1, n), rnd.randint(1, n)):
@@ -280,10 +297,12 @@ numbers = [tap(KIND, 4 + i / 2) for i in range(9)] + [tap(ADV, 9), tap(ROLL, 10)
 run(numbers, [(9.5, "plain numbers"), (11.5, "1 to 1000"), (14.5, "1 to a million"), (18.2, "three at once")], 20)
 assert TEXT["1 to 1000"][0].strip() == "1 to 1000" and 1 <= int(TEXT["1 to 1000"][1]) <= 1000 and "ADV" not in TEXT["plain numbers"][0]
 hold = lambda t: (KIND, t, t + 1)
-run([hold(4), hold(6), tap(ROLL, 8), tap(KIND, 10), tap(ROLL, 11), tap(KIND, 13), tap(ROLL, 14), tap(MANY, 16), tap(MANY, 16.5), tap(ROLL, 18), hold(300), tap(ADV, 303), hold(305)],
-    [(5.3, "held: numbers"), (7.3, "held: dates"), (9.5, "a date"), (12.5, "a time"), (15.5, "date and time"), (19.4, "three of them"), (21.9, "the second"), (302, "woken by a hold"), (307, "held: dice")], 308)
+run([hold(4), hold(6), tap(ROLL, 8), tap(KIND, 10), tap(ROLL, 11), tap(KIND, 13), tap(ROLL, 14), tap(MANY, 16), tap(MANY, 16.5), tap(ROLL, 18), hold(300), tap(ADV, 303), hold(305), tap(ROLL, 307), tap(KIND, 311), tap(ROLL, 313), hold(316)],
+    [(5.3, "held: numbers"), (7.3, "held: dates"), (9.5, "a date"), (12.5, "a time"), (15.5, "date and time"), (19.4, "three of them"), (21.9, "the second"), (302, "woken by a hold"), (306.8, "held: words"), (308.5, "three words"), (314.5, "a code"), (318, "held: dice")], 319)
 assert TEXT["held: numbers"][0].startswith("1 to 10 ") and TEXT["held: dates"][0].startswith("DATE ") and TEXT["held: dice"][0].startswith("3D4 ")
 assert TEXT["woken by a hold"][0].startswith("3 DATE+TIMES") and TEXT["three of them"][0].endswith("#1") and TEXT["the second"][0].endswith("#2")
+assert TEXT["held: words"][0].startswith("3 WORDS ") and TEXT["three words"][1].split(",")[0].strip() in listed
+assert TEXT["a code"][0].strip() == "CODE, 3 LONG" and len(TEXT["a code"][1].strip()) == 3 and set(TEXT["a code"][1].strip()) <= set(C.CHARS)
 datetime.datetime.strptime(TEXT["a date"][1].strip(), "%a %d %b %Y"), datetime.datetime.strptime(TEXT["a time"][1].strip(), "%I:%M %p")
 run([tap(ROLL, 4)], [(90, "")], 91)
 assert OUT["D7"][0] is False                              # the noise circuit and the screen are off while asleep

@@ -14,7 +14,7 @@ part("try", "Try the board", f"""<p class="lede">This is a working copy of the f
 <div class="web">{(HERE / "sim.html").read_text(encoding="utf-8")}</div>
 <p class="print"><b>On paper you can't press the buttons.</b> The working simulation is at {SITE}#try</p>
 {note("What's real and what isn't", "The menus, the checks, the messages and the way numbers are picked are the board's own software, translated for a web page and compared with the original. The <b>noise is simulated</b>: your browser's random numbers stand in for the two transistors, and how loud they are is a guess.")}
-<h3>Things to try</h3><ul><li><b>Hold DICE</b> for a moment to jump from dice to plain numbers, and again to jump to dates and times.</li><li>Press <b>DICE</b> until it says D20, press <b>ADV/DIS</b> once, then <b>ROLL</b>.</li><li>Set <b>HOW MANY</b> to 8 with a D6, for a fireball.</li>
+<h3>Things to try</h3><ul><li><b>Hold DICE</b> for a moment to jump from dice to plain numbers, again for dates and times, and again for words and letters.</li><li>Pick <b>WORD</b> for a drawing or guessing game. Pick <b>CODE</b>, and HOW MANY sets how long it is.</li><li>Press <b>DICE</b> until it says D20, press <b>ADV/DIS</b> once, then <b>ROLL</b>.</li><li>Set <b>HOW MANY</b> to 8 with a D6, for a fireball.</li>
 <li>Choose <b>Break something</b>, then ROLL. The board refuses to give a number it can't trust.</li><li>Leave it alone for a minute, and it goes to sleep.</li></ul>""", "Start here")
 
 part("watch", "Follow a roll", f"""<p class="lede">See what happens inside the board, from your finger to the screen. The signals follow the board's real copper tracks.</p>
@@ -38,8 +38,9 @@ part("random", "How the random numbers work", f"""<p class="lede">The short vers
 <p>The real board does the same. A few of its 4.3 billion numbers don't share out evenly, so if one of those turns up, it's thrown away and the next is used.</p>
 <h3>What about dates and times?</h3><p>They're just dice with a lot of sides. Number every day from 1 January 2000 to 31 December 2099 and you get 36,525 days. Roll a 36,525-sided dice and look up that day. Leap years are counted, so every date on that list has the same chance, even 29 February 2028.</p>
 <p>A time is a 1,440-sided dice, because a day has 1,440 minutes. A date <i>and</i> time has 52,596,000 sides.</p>
+<h3>And words and codes?</h3><p>The same trick. The board has a numbered list of 1,097 words, so a random word is a 1,097-sided dice. A code uses a 36-sided dice for each character: 26 letters plus 10 digits.</p>
 <h3>Is it really random?</h3><p>As far as anyone knows, nobody can predict exactly when each avalanche will start. But "random" doesn't mean "no repeats": three 6s in a row will happen sometimes, and that's normal. The fair test is to roll many times and count. Try <b>Add 500 rolls</b> in the simulation.</p>
-{attempt("DATE+TIME", "Roll a random date and time")}""")
+{attempt("DATE+TIME", "Roll a random date and time")}{attempt("WORD", "Roll a random word")}""")
 
 part("start", "Before you start", f"""<p class="lede">You'll build a battery-powered box that rolls dice and picks numbers using real electrical noise, not a computer's pretend randomness.</p>
 {photo("case-exploded", "Exploded view: the lid with its keys, the finished circuit board, and the base", "The whole thing: a printed lid with its keys and slider, the circuit board, and a printed base. Four screws hold it together.")}
@@ -92,8 +93,9 @@ part("print", "Print the case", f"""<p>Seven parts, and no supports. The files a
 part("software", "Put the software on the XIAO", f"""<p>Do this before soldering. The board's 5 V stays off until the software turns it on, so the later checks need it.</p>
 {do("Plug the XIAO into a computer with the USB-C data cable. Press its tiny reset button <b>twice, quickly</b>. A new drive appears.",
     'Download CircuitPython from <a href="https://circuitpython.org/board/Seeed_XIAO_nRF52840_Sense/">circuitpython.org</a> (the same file suits the plain XIAO nRF52840). Copy the <b>.uf2</b> file onto the drive. The drive vanishes, then comes back as <b>CIRCUITPY</b>.',
-    f'Download <a href="{REPO}/raw/main/software/code.py">code.py</a> and copy it onto CIRCUITPY, replacing the one that\'s there.', "That's all. It starts by itself whenever it has power. Unplug it.")}
-<h3>Want different dice?</h3><p>Open <code>code.py</code> on the CIRCUITPY drive in any text editor and change the <code>DICE</code> list near the top. For example, add <code>("D3", 3)</code>, or <code>("1 to 37", 37)</code> for a plain range. For dates, <code>YEARS</code> sets the first and last year, and <code>CLOCK</code> can be 12 or 24. Save, and it restarts with your list.</p>""")
+    f'Download <a href="{REPO}/raw/main/software/code.py">code.py</a> and copy it onto CIRCUITPY, replacing the one that\'s there. Copy <a href="{REPO}/raw/main/software/words.txt">words.txt</a> there too: it\'s the list of random words.', "That's all. It starts by itself whenever it has power. Unplug it.")}
+<h3>Want different dice?</h3><p>Open <code>code.py</code> on the CIRCUITPY drive in any text editor and change the <code>DICE</code> list near the top. For example, add <code>("D3", 3)</code>, or <code>("1 to 37", 37)</code> for a plain range. For dates, <code>YEARS</code> sets the first and last year, and <code>CLOCK</code> can be 12 or 24. Save, and it restarts with your list.</p>
+<h3>Want different words?</h3><p>Edit <code>words.txt</code>, with one word or short phrase on each line, up to 16 plain letters and spaces. It comes with 1,097 everyday words that are easy to draw or act out. You could use names, chores or places to eat instead. Codes use the characters in <code>CHARS</code>, in <code>code.py</code>.</p>""")
 
 part("solder", "Soldering, in one minute", f"""{do("Push the part's legs through from the <b>top</b> (the printed side), then bend them out a little so it stays put.", "Turn the board over. Touch the iron to the <b>leg and the metal ring together</b> for about two seconds.",
     "Feed in a little solder until it flows round the leg and makes a small shiny cone. Take the solder away, then the iron.", "Cut the leg just above the cone. Hold the end so it can't fly.")}
@@ -172,10 +174,10 @@ part("case", "Step 9: close the case", f"""{photo("case-open", "The board sittin
 {photo("case-usb", "The closed case, turned to show its left side", "The closed case. The USB-C opening is on its left side.")}""")
 
 part("use", "Using it", f"""{table(("Button", "What it does"), [
-    ("<b>ROLL</b>", "Rolls"), ("<b>DICE</b>", "Steps through D4, D6, D8, D10, D12, D20, D100, a coin, plain numbers (1 to 10, 100, 1000 and 1,000,000), then a date, a time, both together, a weekday, a month and a letter. <b>Hold it</b> to jump to the next group"),
-    ("<b>HOW MANY</b>", "1 to 10 at once. Dice show each one and the total. Everything else is just listed"), ("<b>ADV/DIS</b>", "Normal, advantage, disadvantage. Only for dice and coins. It rolls everything twice and keeps the better (or worse) total, and shows both")])}
+    ("<b>ROLL</b>", "Rolls"), ("<b>DICE</b>", "Steps through D4, D6, D8, D10, D12, D20, D100, a coin, plain numbers (1 to 10, 100, 1000 and 1,000,000), then a date, a time, both together, a weekday and a month, then a word, a code and a letter. <b>Hold it</b> to jump to the next group"),
+    ("<b>HOW MANY</b>", "1 to 10 at once. Dice show each one and the total. For a code, it sets the length. Everything else is just listed"), ("<b>ADV/DIS</b>", "Normal, advantage, disadvantage. Only for dice and coins. It rolls everything twice and keeps the better (or worse) total, and shows both")])}
 <ul><li>A long list turns its pages by itself. With several dates, each gets its own page.</li><li>Dates run from 2000 to 2099 unless you change that. The board has no clock, so it doesn't know today's date.</li><li>After a minute it sleeps. Any button wakes it, and ROLL wakes it and rolls.</li><li>The little battery at the top right shows the charge.</li><li>Finished for the day? Slide the switch to OFF.</li></ul>
-{note("Not for passwords", "It hasn't been tested to a security standard. Use it for games, raffles and deciding who does the dishes.")}""", "Using it")
+{note("Not for passwords", "It hasn't been tested to a security standard. Use it for games, raffles and deciding who does the dishes. That goes for the random codes too.")}""", "Using it")
 
 part("trouble", "If something doesn't work", f"""<p>Before every roll, the board listens to both noise sources and checks them. If something's wrong, it says so and gives <b>no number</b>.</p>
 {table(("Screen says", "What to do"), [

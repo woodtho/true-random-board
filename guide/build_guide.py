@@ -47,10 +47,11 @@ html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <div class="btns"><a class="btn" href="#try">Try the simulation</a><a class="btn alt" href="{PDF}" download>Download the PDF</a><a class="btn alt" href="{H.REPO}">Files on GitHub</a></div>
 <img src="img/case-front.jpg" width="{w}" height="{h}" alt="The finished box: a white case with a blue screen reading D20 ADV 17, three black keys and a red ROLL key"></header>{"".join(body)}
 <footer><p>Version 1.3, December 2026. The pictures are computer renders. Your ticks are kept in this browser only.</p></footer></main></div><a class="top" href="#menu">Menu</a>
-<script src="sim-core.js"></script><script src="sim-ui.js"></script><script src="watch.js"></script><script>{JS}</script></body></html>"""
+<script src="words.js"></script><script src="sim-core.js"></script><script src="sim-ui.js"></script><script src="watch.js"></script><script>{JS}</script></body></html>"""
 (H.DOCS / "index.html").write_text(html, encoding="utf-8")
 for f in ("sim-core.js", "sim-ui.js"):
     (H.DOCS / f).write_bytes((H.HERE / f).read_bytes())
+(H.DOCS / "words.js").write_text("window.WORDLIST=" + json.dumps((H.HERE.parent / "software" / "words.txt").read_text(encoding="ascii")) + ";\n", encoding="utf-8", newline="\n")
 pack = lambda x: json.dumps(x, separators=(",", ":"))
 routes = json.loads((H.HERE / "signals.json").read_text(encoding="utf-8"))
 (H.DOCS / "watch.js").write_text(f"window.SIGNALS={pack({k: [r['line'] for r in v] for k, v in routes.items()})};\nwindow.PLACES={pack({k: v['box'] for k, v in H.POS.items()})};\n" + (H.HERE / "watch.js").read_text(encoding="utf-8"), encoding="utf-8")

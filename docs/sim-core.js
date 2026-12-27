@@ -10,8 +10,11 @@
   const div = (a, b) => Math.floor(a / b);
   const before = year => { const y = year - 1; return y * 365 + div(y, 4) - div(y, 100) + div(y, 400); };
   const SPAN = before(YEARS[1] + 1) - before(YEARS[0]);
-  const WORDS = [["DATE", SPAN], ["TIME", 1440], ["DATE+TIME", SPAN * 1440], ["WEEKDAY", 7], ["MONTH", 12], ["LETTER", 26]];
-  DICE.push(...WORDS);
+  const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const LIST = (root.WORDLIST || require("fs").readFileSync(__dirname + "/../software/words.txt", "utf8")).split("\n").map(w => w.trim().toUpperCase()).filter(Boolean);
+  const DATES = [["DATE", SPAN], ["TIME", 1440], ["DATE+TIME", SPAN * 1440], ["WEEKDAY", 7], ["MONTH", 12]];
+  const LETTERS = [["WORD", LIST.length], ["CODE", CHARS.length], ["LETTER", 26]];
+  DICE.push(...DATES, ...LETTERS);
   const FIRST = 1, MOST = 10, SAMPLES = 512, QUIET = 0.06, LOUD = 0.60, CLIPPED = 0.02, SLEEP = 60, WARM = 0.7, LOW = 3.5, FULL = 4.1;
   const VOLT = 65535 / 3.3, MODES = ["", "ADV", "DIS"];
   const C = root.crypto || require("crypto").webcrypto;
@@ -78,7 +81,7 @@
   }
   const ends = (l, r) => l + " ".repeat(Math.max(1, 16 - l.length - r.length)) + r;
   const plain = label => label.startsWith("1 to");
-  const group = label => plain(label) ? 1 : WORDS.some(w => w[0] === label) ? 2 : 0;
+  const group = label => plain(label) ? 1 : DATES.some(d => d[0] === label) ? 2 : LETTERS.some(d => d[0] === label) ? 3 : 0;
   function jump(k) { const was = group(DICE[k][0]); while (group(DICE[k][0]) === was) k = (k + 1) % DICE.length; return k; }
   function date(n) {
     let year = YEARS[0], month = 0; n--;
@@ -95,10 +98,13 @@
     if (label === "DATE") return date(n);
     if (label === "TIME") return clock(n);
     if (label === "DATE+TIME") return date(div(n - 1, 1440) + 1) + " " + clock((n - 1) % 1440 + 1);
+    if (label === "WORD") return LIST[n - 1];
+    if (label === "CODE") return CHARS[n - 1];
     return label === "WEEKDAY" ? DAYS[n - 1] : label === "MONTH" ? MONTHS[n - 1] : label === "LETTER" ? String.fromCharCode(64 + n) : "" + n;
   }
   function title(label, count, mode) {
     if (plain(label)) return count === 1 ? label : count + "x " + label;
+    if (label === "CODE") return "CODE, " + count + " LONG";
     if (group(label)) return count === 1 ? label : count + " " + label + "S";
     const s = count === 1 ? label : label === "COIN" ? count + " COINS" : count + label;
     return s + (mode ? " " + MODES[mode] : "");
@@ -106,7 +112,7 @@
   function result(label, sides, count, mode, dice) {
     const sets = [], name = title(label, count, mode);
     for (let i = 0; i < dice.length; i += count) sets.push(dice.slice(i, i + count));
-    if (group(label)) return [name, dice.map(v => spell(label, v)).join(", ")];
+    if (group(label)) return [name, dice.map(v => spell(label, v)).join(label === "CODE" ? "" : ", ")];
     const pick = v => mode < 2 ? Math.max(...v) : Math.min(...v);
     if (label === "COIN") {
       const heads = sets.map(s => s.filter(v => v === 1).length), best = pick(heads);

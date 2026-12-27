@@ -1,5 +1,5 @@
-# True random number board v1.3. Copy this file onto the XIAO's CIRCUITPY drive.
-# ROLL rolls. DICE picks what to roll (hold it to jump from dice to numbers to dates), HOW MANY picks how many, ADV/DIS steps through normal, advantage and disadvantage.
+# True random number board v1.3. Copy this file and words.txt onto the XIAO's CIRCUITPY drive.
+# ROLL rolls. DICE picks what to roll (hold it to jump from dice to numbers to dates to words), HOW MANY picks how many, ADV/DIS steps through normal, advantage and disadvantage.
 # Hold DICE while switching on to set the two noise trimmers.
 import time
 from array import array
@@ -14,6 +14,7 @@ DICE = [("D4", 4), ("D6", 6), ("D8", 8), ("D10", 10), ("D12", 12), ("D20", 20), 
 # Add your own above, such as ("D3", 3) or ("1 to 37", 37). A name starting with "1 to" gives plain numbers: no total, and no advantage.
 YEARS = 2000, 2099          # random dates run from 1 January of the first year to 31 December of the last
 CLOCK = 12                  # 12 shows 2:05 PM, 24 shows 14:05
+CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"               # what a random CODE is made of
 FIRST = 1                   # which of those it starts on: 0 is the D4, 1 is the D6, and so on
 MOST = 10                   # the most dice at once
 SAMPLES = 512               # readings taken from each noise source for every roll
@@ -36,8 +37,27 @@ def before(year):
 
 
 SPAN = before(YEARS[1] + 1) - before(YEARS[0])              # how many different dates there are
-WORDS = [("DATE", SPAN), ("TIME", 1440), ("DATE+TIME", SPAN * 1440), ("WEEKDAY", 7), ("MONTH", 12), ("LETTER", 26)]
-DICE += WORDS                                               # each is rolled like a dice with that many sides, then put into words
+DATES = [("DATE", SPAN), ("TIME", 1440), ("DATE+TIME", SPAN * 1440), ("WEEKDAY", 7), ("MONTH", 12)]
+
+
+def find_words():
+    """Where each word starts in words.txt, which has one on each line. Skips any the screen can't show or that would upset a list."""
+    spots, at = array("L"), 0
+    try:
+        with open("words.txt", "rb") as f:
+            for line in f:
+                w = line.strip()
+                if 0 < len(w) <= 16 and max(w) < 127 and b"," not in w and b"+" not in w:
+                    spots.append(at)
+                at += len(line)
+    except OSError:                                         # no words.txt: everything else still works
+        pass
+    return spots
+
+
+SPOTS = find_words()
+LETTERS = ([("WORD", len(SPOTS))] if SPOTS else []) + [("CODE", len(CHARS)), ("LETTER", 26)]
+DICE += DATES + LETTERS                                     # each is rolled like a dice with that many sides, then put into words
 
 
 class Screen:
@@ -250,8 +270,8 @@ def plain(label):
 
 
 def group(label):
-    """0 dice, 1 plain numbers, 2 dates and other words. Only dice have totals and advantage."""
-    return 1 if plain(label) else 2 if label in [w[0] for w in WORDS] else 0
+    """0 dice, 1 plain numbers, 2 dates and times, 3 words and letters. Only dice have totals and advantage."""
+    return 1 if plain(label) else 2 if label in [d[0] for d in DATES] else 3 if label in [d[0] for d in LETTERS] else 0
 
 
 def jump(k):
@@ -284,6 +304,13 @@ def clock(n):
     return "%02d:%02d" % (h, m) if CLOCK == 24 else "%d:%02d %s" % (h % 12 or 12, m, "PM" if h > 11 else "AM")
 
 
+def word(n):
+    """Word n from words.txt."""
+    with open("words.txt", "rb") as f:
+        f.seek(SPOTS[n - 1])
+        return str(f.readline().strip(), "ascii").upper()
+
+
 def spell(label, n):
     """What the number n stands for."""
     if label == "DATE":
@@ -292,12 +319,18 @@ def spell(label, n):
         return clock(n)
     if label == "DATE+TIME":
         return date((n - 1) // 1440 + 1) + " " + clock((n - 1) % 1440 + 1)
+    if label == "WORD":
+        return word(n)
+    if label == "CODE":
+        return CHARS[n - 1]
     return DAYS[n - 1] if label == "WEEKDAY" else MONTHS[n - 1] if label == "MONTH" else chr(64 + n) if label == "LETTER" else str(n)
 
 
 def title(label, count, mode):
     if plain(label):
         return label if count == 1 else "%dx %s" % (count, label)
+    if label == "CODE":                                     # HOW MANY sets its length
+        return "CODE, %d LONG" % count
     if group(label):
         return label if count == 1 else "%d %sS" % (count, label)
     s = label if count == 1 else ("%d COINS" % count if label == "COIN" else "%d%s" % (count, label))
@@ -309,7 +342,7 @@ def result(label, sides, count, mode, dice):
     sets = [dice[i:i + count] for i in range(0, len(dice), count)]
     name = title(label, count, mode)
     if group(label):
-        return name, ", ".join(spell(label, v) for v in dice)
+        return name, ("" if label == "CODE" else ", ").join(spell(label, v) for v in dice)
     if label == "COIN":                                     # 1 is heads
         heads = [s.count(1) for s in sets]
         best = max(heads) if mode < 2 else min(heads)

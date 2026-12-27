@@ -85,17 +85,17 @@
       (why ? "<li class=bad><b>Check.</b> Failed: " + why + ". It tried three times, then stopped. No number is shown.</li>"
         : "<li><b>Check.</b> 12 V is there, both sources are loud enough, neither is stuck or humming, and they don't match each other.</li>" +
           "<li><b>Mix.</b> All the readings go through SHA-256: <code>" + hex + " …</code></li>" +
-          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + sides.toLocaleString("en") + " leaves " + (r.word % sides).toLocaleString("en") + ", plus 1 = <b>" + dice[0].toLocaleString("en") + "</b>" + (T.group(label) === 2 ? ", which stands for <b>" + T.spell(label, dice[0]) + "</b>" : "") + ".</li>");
+          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + sides.toLocaleString("en") + " leaves " + (r.word % sides).toLocaleString("en") + ", plus 1 = <b>" + dice[0].toLocaleString("en") + "</b>" + (T.group(label) > 1 ? ", which stands for <b>" + T.spell(label, dice[0]) + "</b>" : "") + ".</li>");
   }
   /* how often each side has come up */
   let kept = { label: "", n: 0, c: [] };
   function tally(label, sides, dice) {
-    if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 31 ? sides : label === "TIME" ? 24 : 20).fill(0) };
+    if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 36 ? sides : label === "TIME" ? 24 : 20).fill(0) };
     dice.forEach(d => { kept.c[Math.floor((d - 1) * kept.c.length / sides)]++; kept.n++; });
     const top = Math.max(...kept.c, 1), fair = kept.n / kept.c.length, el = $("#sim-tally");
     const n = kept.c.length, dates = label.startsWith("DATE"), few = n < sides, every = label === "TIME" ? 6 : 5;
     const name = i => label === "COIN" ? ["Heads", "Tails"][i] : dates ? String(T.YEARS[0] + Math.floor(i * (T.YEARS[1] + 1 - T.YEARS[0]) / n)) : label === "TIME" ? T.clock(i * 60 + 1).replace(":00", "")
-      : T.group(label) === 2 ? T.spell(label, i + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
+      : label === "WORD" ? T.spell(label, Math.floor(i * sides / n) + 1)[0] : T.group(label) > 1 ? T.spell(label, i + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
     el.innerHTML = kept.c.map((c, i) => '<span title="' + name(i) + ": " + c + '"><i style="height:' + (100 * c / top) + '%"></i><em>' + (few && i % every ? "" : name(i).toLocaleString("en")) + "</em></span>").join("") +
       '<b style="bottom:calc(18px + (100% - 18px) * ' + (fair / top) + ')"></b>';
     $("#sim-tally-t").textContent = kept.n + (kept.n === 1 ? " result" : " results") + " with " + label + ". The line is a perfectly even spread.";
@@ -110,7 +110,7 @@
       held = true;
       if (!S.on || S.busy || S.setup || !S.five) return;
       S.k = T.jump(S.k); S.long = []; S.step = 0; S.touched = now(); show(...ready());
-      say("Jumped to " + ["dice", "plain numbers", "dates, times and words"][T.group(T.DICE[S.k][0])] + ".");
+      say("Jumped to " + ["dice", "plain numbers", "dates and times", "words and letters"][T.group(T.DICE[S.k][0])] + ".");
     }, T.HOLD * 1000); });
     for (const e of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(e, () => { clearTimeout(timer); if (e !== "pointerup") held = false; });
     b.addEventListener("contextmenu", e => e.preventDefault());
