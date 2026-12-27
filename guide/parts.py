@@ -1,4 +1,5 @@
 """The guide's words. build_guide.py turns this into the web page and the PDF."""
+import drawings as D
 from helpers import HERE, REPO, SITE, attempt, bands, do, note, photo, place, table
 
 PARTS = []
@@ -13,8 +14,32 @@ part("try", "Try the board", f"""<p class="lede">This is a working copy of the f
 <div class="web">{(HERE / "sim.html").read_text(encoding="utf-8")}</div>
 <p class="print"><b>On paper you can't press the buttons.</b> The working simulation is at {SITE}#try</p>
 {note("What's real and what isn't", "The menus, the checks, the messages and the way numbers are picked are the board's own software, translated for a web page and compared with the original. The <b>noise is simulated</b>: your browser's random numbers stand in for the two transistors, and how loud they are is a guess.")}
-<h3>Things to try</h3><ul><li>Press <b>DICE</b> until it says D20, press <b>ADV/DIS</b> once, then <b>ROLL</b>.</li><li>Set <b>HOW MANY</b> to 8 with a D6, for a fireball.</li>
+<h3>Things to try</h3><ul><li><b>Hold DICE</b> for a moment to jump from dice to plain numbers, and again to jump to dates and times.</li><li>Press <b>DICE</b> until it says D20, press <b>ADV/DIS</b> once, then <b>ROLL</b>.</li><li>Set <b>HOW MANY</b> to 8 with a D6, for a fireball.</li>
 <li>Choose <b>Break something</b>, then ROLL. The board refuses to give a number it can't trust.</li><li>Leave it alone for a minute, and it goes to sleep.</li></ul>""", "Start here")
+
+part("watch", "Follow a roll", f"""<p class="lede">See what happens inside the board, from your finger to the screen. The signals follow the board's real copper tracks.</p>
+<div class="web">{(HERE / "watch.html").read_text(encoding="utf-8")}</div>
+<div class="print"><p><b>On paper nothing moves.</b> The moving version is at {SITE}#watch</p>{D.path()}</div>
+{note("Slowed down, a lot", "Signals really cross the board in about a billionth of a second. The noise here is simulated, as in the simulation above. The number and the bits sent to the screen are worked out the way the real software does it.")}""")
+
+part("random", "How the random numbers work", f"""<p class="lede">The short version: the board listens to electrical hiss that nobody can predict, scrambles what it hears, and turns that into a fair roll.</p>
+<h3>Why not just let a computer pick?</h3><p>Computers follow instructions exactly. Ask one for a random number and it usually uses a recipe: start with a secret number, do some maths, and out comes something that <i>looks</i> random. Start with the same secret number and you get the same "random" list every time. For games that's normally fine, but it isn't true luck.</p>
+<p>This board gets its luck from the real world instead.</p>
+<h3>1. Make some noise</h3><p>A transistor is a tiny part that normally controls electricity. Here, two of them are connected <b>backwards</b>, so they block it, like a dam. Then 12 volts pushes on the dam until a little leaks through.</p>
+<p>It doesn't leak smoothly. One electron gets loose, bumps others free, and those bump more, like a snowball starting an avalanche. Thousands of tiny avalanches start and stop at moments nobody can predict. Together they make a hiss, a bit like the sound of a radio between stations.</p>
+<h3>2. Listen to it</h3>{D.hiss()}
+<p>For every roll, the board takes <b>512 readings</b> from each transistor. It doesn't use old ones.</p>
+<h3>3. Check it</h3><p>What if a part breaks, or the hiss is really just hum from the wall socket? The board checks that both hisses are loud enough, not stuck, not a regular wave, and not copies of each other. If something's wrong, it says so and shows <b>no number</b>.</p>
+<h3>4. Mix it</h3><p>The hiss can't be predicted, but it isn't <i>even</i>. Middle readings come up more than very high or low ones, just as most people are near average height. A dice made straight from that would be unfair.</p>
+<p>So all the readings go into a kind of maths blender called <b>SHA-256</b>. Change even one reading and everything that comes out changes. What comes out is spread evenly.</p>{D.mixing()}
+<h3>5. Turn it into a roll</h3><p>The blender gives big numbers, from 0 to about 4.3 billion. To roll a D6, divide by 6 and look at the <b>remainder</b>. It's always 0, 1, 2, 3, 4 or 5. Add 1, and you have a dice.</p>
+<p>Say the big number is 3,141,592,653. Divided by 6, that's 523,598,775 with <b>3 left over</b>. Add 1, and you rolled a <b>4</b>.</p>
+<h3>6. Keep it fair</h3><p>There's one catch. Picture a blender that only gives 0 to 9:</p>{D.leftovers()}
+<p>The real board does the same. A few of its 4.3 billion numbers don't share out evenly, so if one of those turns up, it's thrown away and the next is used.</p>
+<h3>What about dates and times?</h3><p>They're just dice with a lot of sides. Number every day from 1 January 2000 to 31 December 2099 and you get 36,525 days. Roll a 36,525-sided dice and look up that day. Leap years are counted, so every date on that list has the same chance, even 29 February 2028.</p>
+<p>A time is a 1,440-sided dice, because a day has 1,440 minutes. A date <i>and</i> time has 52,596,000 sides.</p>
+<h3>Is it really random?</h3><p>As far as anyone knows, nobody can predict exactly when each avalanche will start. But "random" doesn't mean "no repeats": three 6s in a row will happen sometimes, and that's normal. The fair test is to roll many times and count. Try <b>Add 500 rolls</b> in the simulation.</p>
+{attempt("DATE+TIME", "Roll a random date and time")}""")
 
 part("start", "Before you start", f"""<p class="lede">You'll build a battery-powered box that rolls dice and picks numbers using real electrical noise, not a computer's pretend randomness.</p>
 {photo("case-exploded", "Exploded view: the lid with its keys, the finished circuit board, and the base", "The whole thing: a printed lid with its keys and slider, the circuit board, and a printed base. Four screws hold it together.")}
@@ -68,7 +93,7 @@ part("software", "Put the software on the XIAO", f"""<p>Do this before soldering
 {do("Plug the XIAO into a computer with the USB-C data cable. Press its tiny reset button <b>twice, quickly</b>. A new drive appears.",
     'Download CircuitPython from <a href="https://circuitpython.org/board/Seeed_XIAO_nRF52840_Sense/">circuitpython.org</a> (the same file suits the plain XIAO nRF52840). Copy the <b>.uf2</b> file onto the drive. The drive vanishes, then comes back as <b>CIRCUITPY</b>.',
     f'Download <a href="{REPO}/raw/main/software/code.py">code.py</a> and copy it onto CIRCUITPY, replacing the one that\'s there.', "That's all. It starts by itself whenever it has power. Unplug it.")}
-<h3>Want different dice?</h3><p>Open <code>code.py</code> on the CIRCUITPY drive in any text editor and change the <code>DICE</code> list near the top. For example, add <code>("D3", 3)</code>, or <code>("1 to 37", 37)</code> for a plain range. Save, and it restarts with your list.</p>""")
+<h3>Want different dice?</h3><p>Open <code>code.py</code> on the CIRCUITPY drive in any text editor and change the <code>DICE</code> list near the top. For example, add <code>("D3", 3)</code>, or <code>("1 to 37", 37)</code> for a plain range. For dates, <code>YEARS</code> sets the first and last year, and <code>CLOCK</code> can be 12 or 24. Save, and it restarts with your list.</p>""")
 
 part("solder", "Soldering, in one minute", f"""{do("Push the part's legs through from the <b>top</b> (the printed side), then bend them out a little so it stays put.", "Turn the board over. Touch the iron to the <b>leg and the metal ring together</b> for about two seconds.",
     "Feed in a little solder until it flows round the leg and makes a small shiny cone. Take the solder away, then the iron.", "Cut the leg just above the cone. Hold the end so it can't fly.")}
@@ -147,9 +172,9 @@ part("case", "Step 9: close the case", f"""{photo("case-open", "The board sittin
 {photo("case-usb", "The closed case, turned to show its left side", "The closed case. The USB-C opening is on its left side.")}""")
 
 part("use", "Using it", f"""{table(("Button", "What it does"), [
-    ("<b>ROLL</b>", "Rolls"), ("<b>DICE</b>", "Steps through D4, D6, D8, D10, D12, D20, D100, a coin, then plain numbers: 1 to 10, 100, 1000 and 1,000,000"),
-    ("<b>HOW MANY</b>", "1 to 10 at once. Dice show each one and the total. Plain numbers are just listed"), ("<b>ADV/DIS</b>", "Normal, advantage, disadvantage. It rolls everything twice and keeps the better (or worse) total, and shows both")])}
-<ul><li>A long list turns its pages by itself.</li><li>After a minute it sleeps. Any button wakes it, and ROLL wakes it and rolls.</li><li>The little battery at the top right shows the charge.</li><li>Finished for the day? Slide the switch to OFF.</li></ul>
+    ("<b>ROLL</b>", "Rolls"), ("<b>DICE</b>", "Steps through D4, D6, D8, D10, D12, D20, D100, a coin, plain numbers (1 to 10, 100, 1000 and 1,000,000), then a date, a time, both together, a weekday, a month and a letter. <b>Hold it</b> to jump to the next group"),
+    ("<b>HOW MANY</b>", "1 to 10 at once. Dice show each one and the total. Everything else is just listed"), ("<b>ADV/DIS</b>", "Normal, advantage, disadvantage. Only for dice and coins. It rolls everything twice and keeps the better (or worse) total, and shows both")])}
+<ul><li>A long list turns its pages by itself. With several dates, each gets its own page.</li><li>Dates run from 2000 to 2099 unless you change that. The board has no clock, so it doesn't know today's date.</li><li>After a minute it sleeps. Any button wakes it, and ROLL wakes it and rolls.</li><li>The little battery at the top right shows the charge.</li><li>Finished for the day? Slide the switch to OFF.</li></ul>
 {note("Not for passwords", "It hasn't been tested to a security standard. Use it for games, raffles and deciding who does the dishes.")}""", "Using it")
 
 part("trouble", "If something doesn't work", f"""<p>Before every roll, the board listens to both noise sources and checks them. If something's wrong, it says so and gives <b>no number</b>.</p>
@@ -159,8 +184,7 @@ part("trouble", "If something doesn't work", f"""<p>Before every roll, the board
     ("LOW BATTERY", "It still works. Charge it soon"), ("Nothing at all", "Press a button, in case it's asleep. Green light off: flat battery, switch off, or no software. Green light on: turn RV3")])}
 <div class="web"><p>See each fault on the simulation:</p><p class="btns"><button type="button" class="plain" data-try="q1">Dead transistor</button><button type="button" class="plain" data-try="hum">Mains hum</button><button type="button" class="plain" data-try="copy">A copies B</button><button type="button" class="plain" data-try="v12">No 12 V</button><button type="button" class="plain" data-try="low">Low battery</button></p></div>""")
 
-part("how", "How it works", f"""<ol class="plain"><li><b>The noise.</b> Q1 and Q2 are ordinary transistors wired backwards across 12 V. They "break down", and the current comes in tiny avalanches. Nobody can predict when the next one comes.</li>
-<li><b>The amplifiers.</b> U2 makes each hiss big enough to measure. RV1 and RV2 set how much.</li><li><b>The readings.</b> For each roll, the XIAO takes 512 fresh readings of each hiss and checks them.</li>
-<li><b>The mixing.</b> Raw readings are uneven: middle values come up more often. SHA-256 blends them all into one evenly spread block.</li><li><b>The number.</b> The block is cut into numbers and shared out so that every side has the same chance. The few leftovers that would favour low numbers are thrown away.</li></ol>
+part("how", "The circuit", f"""<p>For the way the numbers are made, see <a href="#random">How the random numbers work</a>. To see the signals move, see <a href="#watch">Follow a roll</a>. This part is for people who want the part names.</p>
+<ul><li><b>Noise:</b> Q1 and Q2, fed from 12 V through R11, R12, R21 and R22.</li><li><b>Amplifier:</b> U2, one half for each hiss. RV1 and RV2 set how much.</li><li><b>Measuring and maths:</b> the XIAO, on its pins A0 and A1. It checks the 12 V on A2.</li><li><b>Screen:</b> three wires go from the XIAO to U4, and six from U4 to the screen.</li></ul>
 <h3>The power</h3><p>U3 turns the battery's 3.7 V into 5 V, and PS1 turns that into 12 V. The software switches U3 off when the board sleeps, which turns off the noise, the screen and the green light together.</p>
 <p>The full circuit: <a href="trng-schematic.pdf">schematic (PDF)</a>. Everything needed to change it is <a href="{REPO}">on GitHub</a>.</p>""", "More")

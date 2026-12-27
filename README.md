@@ -2,12 +2,13 @@
 
 ![The finished box: a white case with a blue two-line screen, three black keys and a red ROLL key](docs/img/case-front.jpg)
 
-**[Try the simulation and read the build guide](https://woodtho.github.io/true-random-board/)** · [Download the guide as a PDF](https://woodtho.github.io/true-random-board/True-Random-Build-Guide.pdf)
+**[Try the simulation and read the build guide](https://woodtho.github.io/true-random-board/)** · [Watch a roll travel through the board](https://woodtho.github.io/true-random-board/#watch) · [How the random numbers work](https://woodtho.github.io/true-random-board/#random) · [Download the guide as a PDF](https://woodtho.github.io/true-random-board/True-Random-Build-Guide.pdf)
 
 A pocket box that rolls dice and picks numbers using real electrical noise. Two transistors are run backwards until they
 hiss, a small controller listens to both, and each press of ROLL turns fresh noise into a fair result.
 
 - D4, D6, D8, D10, D12, D20, D100, a coin, and plain numbers up to 1,000,000
+- Random dates, times, weekdays, months and letters
 - 1 to 10 dice at once, with a total
 - An advantage/disadvantage key
 - Runs on a rechargeable battery, charged over USB-C
@@ -32,12 +33,14 @@ hiss, a small controller listens to both, and each press of ROLL turns fresh noi
 | Circuit and board | KiCad's own checks, plus a list of connections written by hand from the datasheets | `pcb/check.py` |
 | Noise amplifier and power | A circuit simulation. The strength of the transistors' noise is assumed | `pcb/simulate.py` |
 | Software | Run against a pretend board, with eight kinds of fault | `software/test_code.py` |
-| Web simulation | Compared with `code.py`: 1,120 rolls, 1,120 lists, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
+| Web simulation | Compared with `code.py`: 1,360 rolls and lists, 7,193 dates, times and words, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
+| Dates | Every day from 2000 to 2099, against Python's own calendar | `software/test_code.py` |
+| Signal view | Every route is traced along the board's real copper. A route that isn't there is an error | `guide/signals.py` |
 | Case | Every part against every other and the board, with the keys pressed and the switch both ways | `cad/case.py` |
 
 ## Changing it
 
-- **Dice:** edit the `DICE` list near the top of `software/code.py`.
+- **Dice:** edit the `DICE` list near the top of `software/code.py`. `YEARS` and `CLOCK` set the range of dates and 12 or 24 hour time.
 - **Board:** `pcb/make_schematic.py`, `pcb/make_board.py`, then `pcb/check.py`, all with KiCad's own Python.
 - **Case:** `cad/case.py` (needs [build123d](https://build123d.readthedocs.io/)).
-- **Guide:** the words are in `guide/parts.py`. Run `cad/parts/render.sh`, then `guide/build_guide.py`.
+- **Guide:** the words are in `guide/parts.py`. If the board changes, run `guide/positions.py` and `guide/signals.py` with KiCad's Python. Run `cad/parts/render.sh`, then `guide/build_guide.py`.

@@ -4,6 +4,14 @@
   "use strict";
   const DICE = [["D4", 4], ["D6", 6], ["D8", 8], ["D10", 10], ["D12", 12], ["D20", 20], ["D100", 100], ["COIN", 2],
     ["1 to 10", 10], ["1 to 100", 100], ["1 to 1000", 1000], ["1 to 1000000", 1000000]];
+  const YEARS = [2000, 2099], CLOCK = 12, HOLD = 0.6;
+  const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+  const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+  const div = (a, b) => Math.floor(a / b);
+  const before = year => { const y = year - 1; return y * 365 + div(y, 4) - div(y, 100) + div(y, 400); };
+  const SPAN = before(YEARS[1] + 1) - before(YEARS[0]);
+  const WORDS = [["DATE", SPAN], ["TIME", 1440], ["DATE+TIME", SPAN * 1440], ["WEEKDAY", 7], ["MONTH", 12], ["LETTER", 26]];
+  DICE.push(...WORDS);
   const FIRST = 1, MOST = 10, SAMPLES = 512, QUIET = 0.06, LOUD = 0.60, CLIPPED = 0.02, SLEEP = 60, WARM = 0.7, LOW = 3.5, FULL = 4.1;
   const VOLT = 65535 / 3.3, MODES = ["", "ADV", "DIS"];
   const C = root.crypto || require("crypto").webcrypto;
@@ -70,15 +78,35 @@
   }
   const ends = (l, r) => l + " ".repeat(Math.max(1, 16 - l.length - r.length)) + r;
   const plain = label => label.startsWith("1 to");
+  const group = label => plain(label) ? 1 : WORDS.some(w => w[0] === label) ? 2 : 0;
+  function jump(k) { const was = group(DICE[k][0]); while (group(DICE[k][0]) === was) k = (k + 1) % DICE.length; return k; }
+  function date(n) {
+    let year = YEARS[0], month = 0; n--;
+    const week = DAYS[(before(year) + n) % 7], size = y => before(y + 1) - before(y);
+    while (n >= size(year)) n -= size(year++);
+    for (const d of [31, 28 + size(year) - 365, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]) { if (n < d) break; n -= d; month++; }
+    return week.slice(0, 3) + " " + (n + 1) + " " + MONTHS[month].slice(0, 3) + " " + year;
+  }
+  function clock(n) {
+    const h = div(n - 1, 60), m = String((n - 1) % 60).padStart(2, "0");
+    return CLOCK === 24 ? String(h).padStart(2, "0") + ":" + m : (h % 12 || 12) + ":" + m + (h > 11 ? " PM" : " AM");
+  }
+  function spell(label, n) {
+    if (label === "DATE") return date(n);
+    if (label === "TIME") return clock(n);
+    if (label === "DATE+TIME") return date(div(n - 1, 1440) + 1) + " " + clock((n - 1) % 1440 + 1);
+    return label === "WEEKDAY" ? DAYS[n - 1] : label === "MONTH" ? MONTHS[n - 1] : label === "LETTER" ? String.fromCharCode(64 + n) : "" + n;
+  }
   function title(label, count, mode) {
     if (plain(label)) return count === 1 ? label : count + "x " + label;
+    if (group(label)) return count === 1 ? label : count + " " + label + "S";
     const s = count === 1 ? label : label === "COIN" ? count + " COINS" : count + label;
     return s + (mode ? " " + MODES[mode] : "");
   }
   function result(label, sides, count, mode, dice) {
     const sets = [], name = title(label, count, mode);
     for (let i = 0; i < dice.length; i += count) sets.push(dice.slice(i, i + count));
-    if (plain(label)) return [name, dice.join(", ")];
+    if (group(label)) return [name, dice.map(v => spell(label, v)).join(", ")];
     const pick = v => mode < 2 ? Math.max(...v) : Math.min(...v);
     if (label === "COIN") {
       const heads = sets.map(s => s.filter(v => v === 1).length), best = pick(heads);
@@ -99,6 +127,14 @@
       out[out.length - 1] += word;
     });
     return out;
+  }
+  function screens(label, sides, count, mode, dice) {
+    if (label !== "DATE" && label !== "DATE+TIME") { const [one, two] = result(label, sides, count, mode, dice); return pages(two).map(p => [one, p]); }
+    return dice.map((v, i) => {
+      let one = title(label, count, mode), two = spell(label, v);
+      if (label === "DATE+TIME") { one = date(div(v - 1, 1440) + 1); two = clock((v - 1) % 1440 + 1); if (count > 1) one = one.slice(4); }
+      return [count > 1 ? ends(one, "#" + (i + 1)) : one, two];
+    });
   }
   const level = v => Math.max(0, Math.min(4, Math.trunc((v - LOW) / (FULL - LOW) * 4 + 0.5)));
 
@@ -127,6 +163,6 @@
     }
     return [xs, ys];
   }
-  const api = { DICE, FIRST, MOST, SLEEP, WARM, LOW, FULL, QUIET, LOUD, CLIPPED, VOLT, measure, alike, fault, Roller, ends, plain, title, result, pages, level, gather, gain };
+  const api = { YEARS, CLOCK, HOLD, group, jump, spell, clock, screens, DICE, FIRST, MOST, SLEEP, WARM, LOW, FULL, QUIET, LOUD, CLIPPED, VOLT, measure, alike, fault, Roller, ends, plain, title, result, pages, level, gather, gain };
   if (typeof module !== "undefined") module.exports = api; else root.TRNG = api;
 })(typeof window !== "undefined" ? window : globalThis);

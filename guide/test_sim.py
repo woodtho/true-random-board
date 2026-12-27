@@ -15,14 +15,16 @@ spec = importlib.util.spec_from_file_location("trng_code", HERE.parent / "softwa
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 R = random.Random(3)
-cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED], "result": [], "fault": [], "pages": [], "level": []}
+cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED, C.HOLD, C.CLOCK, list(C.YEARS)], "jump": [C.jump(k) for k in range(len(C.DICE))],
+         "spell": [[w, n, C.spell(w, n)] for w, top in C.WORDS for n in {1, top, *(R.randint(1, top) for _ in range(3000))}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
 for label, n in C.DICE:
     for c in range(1, C.MOST + 1):
-        for m in ((0,) if C.plain(label) else (0, 1, 2)):
+        for m in ((0,) if C.group(label) else (0, 1, 2)):
             for _ in range(4):
                 d = [R.randint(1, n) for _ in range(c * (2 if m else 1))]
                 one, two = C.result(label, n, c, m, d)
                 cases["result"].append([[label, n, c, m, d], [one, two]])
+                cases["screens"].append([[label, n, c, m, d], C.screens(label, n, c, m, d)])
                 cases["pages"].append([two, C.pages(two)])
 for _ in range(120):
     s, k = R.choice([0.01, .05, .07, .2, .3, .55, .7, 1.5]), R.choice([0, 0, .3, .7, 1])
@@ -35,8 +37,10 @@ for i in range(300, 440):
     cases["level"].append([v, max(0, min(4, int((v - C.LOW) / (C.FULL - C.LOW) * 4 + 0.5)))])
 js = r"""
 const T=require(process.argv[1]), c=JSON.parse(require('fs').readFileSync(0,'utf8')), eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b); let bad=[];
-if(!eq(T.DICE,c.dice)) bad.push('dice list'); if(!eq([T.FIRST,T.MOST,T.SLEEP,T.WARM,T.LOW,T.FULL,T.QUIET,T.LOUD,T.CLIPPED],c.consts)) bad.push('limits');
+if(!eq(T.DICE,c.dice)) bad.push('dice list'); if(!eq([T.FIRST,T.MOST,T.SLEEP,T.WARM,T.LOW,T.FULL,T.QUIET,T.LOUD,T.CLIPPED,T.HOLD,T.CLOCK,T.YEARS],c.consts)) bad.push('limits');
 for(const [a,w] of c.result) if(!eq(T.result(...a),w)) bad.push(['result',a,T.result(...a),w]);
+for(const [a,w] of c.screens) if(!eq(T.screens(...a),w)) bad.push(["screens",a,T.screens(...a),w]);
+if(!eq(c.jump,T.DICE.map((_,k)=>T.jump(k)))) bad.push("jump"); for(const [l,n,w] of c.spell) if(T.spell(l,n)!==w) bad.push(["spell",l,n,T.spell(l,n),w]);
 for(const [a,w] of c.pages) if(!eq(T.pages(a),w)) bad.push(['pages',a,w]);
 for(const [a,b,v,w] of c.fault){const g=T.fault(a,b,v); if(g!==w) bad.push(['fault',v,g,w]);}
 for(const [v,w] of c.level) if(T.level(v)!==w) bad.push(['level',v,T.level(v),w]);
@@ -49,7 +53,7 @@ r = subprocess.run(["node", "-e", js, str(HERE / "sim-core.js")], input=json.dum
 if r.returncode:
     sys.exit(r.stderr)
 o = json.loads(r.stdout)
-print(f"compared with code.py: {len(cases['result'])} rolls, {len(cases['pages'])} lists, {len(cases['fault'])} noise checks {dict(collections.Counter(str(f[3])[:9] for f in cases['fault']))}, {len(cases['level'])} battery levels: {o['n']} differences")
+print(f"compared with code.py: {len(cases['result'])} rolls, {len(cases['pages'])} lists, {len(cases['spell'])} dates, times and words, {len(cases['fault'])} noise checks {dict(collections.Counter(str(f[3])[:9] for f in cases['fault']))}, {len(cases['level'])} battery levels: {o['n']} differences")
 print("simulated faults:", o["say"])
 chi = sum((x - 300) ** 2 / 300 for x in o["t"])
 print(f"6000 simulated D20: chi-squared {chi:.1f} (under 43.8 is normal)")

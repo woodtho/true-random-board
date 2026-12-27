@@ -1,0 +1,19 @@
+<div id="follow">
+ <div class="w-top"><label>Roll <select id="w-kind"><option>D6</option><option selected>D20</option><option>1 to 100</option><option>TIME</option><option>DATE+TIME</option></select></label>
+  <button type="button" class="go" id="w-roll">Press ROLL</button><button type="button" class="plain" id="w-play" aria-pressed="true">Pause</button>
+  <button type="button" class="plain" id="w-back" aria-label="Previous step">Back</button><button type="button" class="plain" id="w-next" aria-label="Next step">Next</button></div>
+ <div class="w-grid">
+  <div class="w-board">
+   <svg id="w-svg" viewBox="0 0 100 100" role="img" aria-label="The circuit board, with signals moving along its copper tracks"><image href="img/bare.jpg" width="100" height="100"/><rect width="100" height="100" class="dim"/>
+    <g id="w-hit"></g><g id="w-old"></g><g id="w-now"></g><g id="w-tags"></g>
+    <g id="w-lcd"><rect x="23" y="70.6" width="47" height="15" rx="1.2" class="frame"/><rect x="24.4" y="72" width="44.2" height="12.2" class="glass"/><g></g></g></svg>
+   <p class="note">Tap any part to see what it does, or <label class="inline">choose one: <select id="w-part"><option value="">…</option></select></label></p>
+   <p id="w-about" role="status"></p>
+  </div>
+  <div class="w-side">
+   <ol id="w-steps"></ol>
+   <h4 id="w-title"></h4><div id="w-text"></div>
+   <canvas id="w-scope" width="640" height="220" role="img" aria-label="What the signal looks like"></canvas><p class="note" id="w-cap"></p>
+  </div>
+ </div>
+</div>

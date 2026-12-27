@@ -3,7 +3,7 @@
   "use strict";
   const T = window.TRNG, $ = s => document.querySelector(s), box = $("#sim");
   if (!box) return;
-  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [""], step: 0, touched: 0, one: "", two: "", t: 0, run: 0 };
+  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [], step: 0, touched: 0, t: 0, run: 0 };
   const K = { noiseA: 0.030, noiseB: 0.030, turnA: 0.85, turnB: 0.85, volts12: 0, broken: "", battery: 3.95 };
   const now = () => performance.now() / 1000, wait = s => new Promise(r => setTimeout(r, s * 1000));
   const say = t => { $("#sim-say").textContent = t; };
@@ -11,7 +11,6 @@
   const roller = new T.Roller(() => { S.t += 0.13; return T.gather(K, 512, S.t); }, () => K.volts12);
 
   function show(one, two = "") {
-    S.one = one; S.two = two;
     const s = (one + " ".repeat(16)).slice(0, 16) + (two + " ".repeat(16)).slice(0, 16);
     cells.forEach((c, i) => {
       const n = s.charCodeAt(i);
@@ -30,9 +29,9 @@
     if (asleep) await wait(T.WARM);
     return run === S.run;
   }
-  async function start() {
+  async function start(k = T.FIRST) {
     const run = ++S.run, hold = $("#sim-hold").checked;
-    Object.assign(S, { on: true, k: T.FIRST, count: 1, mode: 0, long: [""], step: 0, busy: true, setup: false });
+    Object.assign(S, { on: true, k, count: 1, mode: 0, long: [], step: 0, busy: true, setup: false });
     box.classList.add("on");
     say("Switched on. The noise circuit warms up first.");
     if (!await wake("RANDOM DICE", "Warming up...")) return;
@@ -50,35 +49,35 @@
     S.touched = now();
     if (S.setup) { if (which === 0) { S.setup = false; show(...ready()); say("Done. The two sliders stay where you left them."); } return; }
     const asleep = !S.five;
-    S.long = [""]; S.step = 0;
+    S.long = []; S.step = 0;
     if (which === 0) {
-      const [label, sides] = T.DICE[S.k], m = T.plain(label) ? 0 : S.mode, run = S.run;
+      const [label, sides] = T.DICE[S.k], m = T.group(label) ? 0 : S.mode, run = S.run;
       S.busy = true;
       if (!await wake(T.title(label, S.count, m), "Rolling...")) return;
       const [dice, why] = await roller.roll(sides, S.count * (m ? 2 : 1));
       await wait(0.35);
       if (run !== S.run) return;
-      let [one, two] = why ? [why, "SEE THE GUIDE"] : T.result(label, sides, S.count, m, dice);
-      if (!two && low()) two = "LOW BATTERY";
-      S.long = T.pages(two);
-      show(one, S.long[0]);
+      S.long = why ? [[why, "SEE THE GUIDE"]] : T.screens(label, sides, S.count, m, dice);
+      const all = [...new Set(S.long.map(l => l[0].trim()))], one = all.length > 1 ? S.long.map(l => l.join(" ")).join("; ") : all[0], two = all.length > 1 ? "" : S.long.map(l => l[1]).join("");
+      if (!S.long[0][1] && low()) S.long = [[S.long[0][0], "LOW BATTERY"]];
+      show(...S.long[0]);
       S.busy = false; S.touched = now();
-      inside(why ? null : dice, sides, why);
-      say(why ? "No number: " + why + ". The noise failed its check, so the board won't guess." : "Rolled " + one.replace(/\s+/g, " ") + (two && two !== "LOW BATTERY" ? " (" + two + ")" : ""));
+      inside(why ? null : dice, sides, why, label);
+      say(why ? "No number: " + why + ". The noise failed its check, so the board won't guess." : "Rolled " + one.replace(/\s+/g, " ") + (two ? " (" + two + ")" : ""));
       if (!why) tally(label, sides, dice);
       return;
     }
     if (!asleep) {
       if (which === 1) S.k = (S.k + 1) % T.DICE.length;
       else if (which === 2) S.count = S.count % T.MOST + 1;
-      else if (!T.plain(T.DICE[S.k][0])) S.mode = (S.mode + 1) % 3;
-      else say("Plain numbers have no advantage or disadvantage.");
+      else if (!T.group(T.DICE[S.k][0])) S.mode = (S.mode + 1) % 3;
+      else say("Only dice and coins have advantage and disadvantage.");
     } else say("That press woke it up. It changes nothing else.");
     S.busy = true; await wake(...ready()); S.busy = false;
   }
 
   /* what happened inside the last roll */
-  function inside(dice, sides, why) {
+  function inside(dice, sides, why, label) {
     const el = $("#sim-inside"), r = roller.last;
     if (!dice && !why) { el.innerHTML = "<li>Roll once to see the steps.</li>"; return; }
     const v = x => x.toFixed(2) + " V", hex = [...roller.pool.slice(0, 6)].map(b => b.toString(16).padStart(2, "0")).join(" ");
@@ -86,22 +85,36 @@
       (why ? "<li class=bad><b>Check.</b> Failed: " + why + ". It tried three times, then stopped. No number is shown.</li>"
         : "<li><b>Check.</b> 12 V is there, both sources are loud enough, neither is stuck or humming, and they don't match each other.</li>" +
           "<li><b>Mix.</b> All the readings go through SHA-256: <code>" + hex + " …</code></li>" +
-          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + sides.toLocaleString("en") + " leaves " + (r.word % sides).toLocaleString("en") + ", plus 1 = <b>" + dice[0].toLocaleString("en") + "</b>.</li>");
+          "<li><b>Pick.</b> " + r.word.toLocaleString("en") + " ÷ " + sides.toLocaleString("en") + " leaves " + (r.word % sides).toLocaleString("en") + ", plus 1 = <b>" + dice[0].toLocaleString("en") + "</b>" + (T.group(label) === 2 ? ", which stands for <b>" + T.spell(label, dice[0]) + "</b>" : "") + ".</li>");
   }
   /* how often each side has come up */
   let kept = { label: "", n: 0, c: [] };
   function tally(label, sides, dice) {
-    if (kept.label !== label) kept = { label, n: 0, c: Array(Math.min(sides, 20)).fill(0) };
+    if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 31 ? sides : label === "TIME" ? 24 : 20).fill(0) };
     dice.forEach(d => { kept.c[Math.floor((d - 1) * kept.c.length / sides)]++; kept.n++; });
     const top = Math.max(...kept.c, 1), fair = kept.n / kept.c.length, el = $("#sim-tally");
-    const name = i => label === "COIN" ? ["Heads", "Tails"][i] : sides <= 20 ? i + 1 : Math.floor(i * sides / 20) + 1;
-    el.innerHTML = kept.c.map((c, i) => '<span title="' + name(i) + ": " + c + '"><i style="height:' + (100 * c / top) + '%"></i><em>' + (sides > 20 && i % 5 ? "" : name(i).toLocaleString("en")) + "</em></span>").join("") +
+    const n = kept.c.length, dates = label.startsWith("DATE"), few = n < sides, every = label === "TIME" ? 6 : 5;
+    const name = i => label === "COIN" ? ["Heads", "Tails"][i] : dates ? String(T.YEARS[0] + Math.floor(i * (T.YEARS[1] + 1 - T.YEARS[0]) / n)) : label === "TIME" ? T.clock(i * 60 + 1).replace(":00", "")
+      : T.group(label) === 2 ? T.spell(label, i + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
+    el.innerHTML = kept.c.map((c, i) => '<span title="' + name(i) + ": " + c + '"><i style="height:' + (100 * c / top) + '%"></i><em>' + (few && i % every ? "" : name(i).toLocaleString("en")) + "</em></span>").join("") +
       '<b style="bottom:calc(18px + (100% - 18px) * ' + (fair / top) + ')"></b>';
     $("#sim-tally-t").textContent = kept.n + (kept.n === 1 ? " result" : " results") + " with " + label + ". The line is a perfectly even spread.";
   }
 
   /* controls */
-  box.querySelectorAll("[data-key]").forEach(b => b.addEventListener("click", () => press(+b.dataset.key)));
+  let timer, held = false;
+  box.querySelectorAll("[data-key]").forEach(b => {
+    b.addEventListener("click", () => { if (held) { held = false; return; } press(+b.dataset.key); });
+    if (b.dataset.key !== "1") return;                    // holding DICE jumps to the next group
+    b.addEventListener("pointerdown", () => { held = false; clearTimeout(timer); timer = setTimeout(async () => {
+      held = true;
+      if (!S.on || S.busy || S.setup || !S.five) return;
+      S.k = T.jump(S.k); S.long = []; S.step = 0; S.touched = now(); show(...ready());
+      say("Jumped to " + ["dice", "plain numbers", "dates, times and words"][T.group(T.DICE[S.k][0])] + ".");
+    }, T.HOLD * 1000); });
+    for (const e of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(e, () => { clearTimeout(timer); if (e !== "pointerup") held = false; });
+    b.addEventListener("contextmenu", e => e.preventDefault());
+  });
   $("#sim-power").addEventListener("click", () => { S.on ? stop() : start(); $("#sim-power").setAttribute("aria-checked", S.on); });
   $("#sim-a").addEventListener("input", e => { K.turnA = e.target.value / 100; });
   $("#sim-b").addEventListener("input", e => { K.turnB = e.target.value / 100; });
@@ -109,7 +122,7 @@
   $("#sim-broken").addEventListener("change", e => {
     K.broken = e.target.value; K.battery = K.broken === "low" ? 3.45 : 3.95;
     if (S.five) K.volts12 = K.broken === "v12" ? 4.6 : 12.1;
-    if (S.on && !S.busy && !S.setup) { S.long = [""]; show(...ready()); }
+    if (S.on && !S.busy && !S.setup) { S.long = []; show(...ready()); }
     say(K.broken ? "Now press ROLL and see what the board does." : "All repaired.");
   });
   $("#sim-many").addEventListener("click", async () => {
@@ -127,7 +140,7 @@
     if (S.on) stop();
     sel.value = ["q1", "hum", "copy", "v12", "low"].includes(t) ? t : ""; sel.dispatchEvent(new Event("change"));
     if (t === "setup") { for (const [id, v] of [["#sim-a", 30], ["#sim-b", 55]]) { $(id).value = v; $(id).dispatchEvent(new Event("input")); } $("#sim-hold").checked = true; }
-    $("#try").scrollIntoView(); start(); $("#sim-power").setAttribute("aria-checked", "true");
+    $("#try").scrollIntoView(); start(Math.max(0, T.DICE.findIndex(d => d[0] === t)) || T.FIRST); $("#sim-power").setAttribute("aria-checked", "true");
   }));
 
   /* the two noise traces, and the board's own clockwork */
@@ -154,7 +167,7 @@
       show(...l);
     } else if (S.on && S.five && !S.busy && !S.setup) {
       if (n - S.touched > T.SLEEP) { power(false); say("Asleep after a minute without a press. Any button wakes it."); }
-      else if (S.long.length > 1 && n - S.touched > 2.5 * (S.step + 1)) { S.step++; show(S.one, S.long[S.step % S.long.length]); }
+      else if (S.long.length > 1 && n - S.touched > 2.5 * (S.step + 1)) { S.step++; show(...S.long[S.step % S.long.length]); }
     }
     requestAnimationFrame(draw);
   }

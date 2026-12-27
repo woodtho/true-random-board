@@ -4,6 +4,7 @@ The pretend screen follows the HD44780 datasheet from the actual wire changes, a
 It proves the logic, not the hardware: the noise here comes from Python's random module. Needs Pillow. Writes screens.png.
 """
 import collections
+import datetime
 import importlib.util
 import math
 import random
@@ -187,11 +188,12 @@ for _ in range(N // 10):
 chi = sum((count[i] - N / 6) ** 2 / (N / 6) for i in range(1, 7))
 print(f"{N} D6, ten at a time: {[count[i] for i in range(1, 7)]}, chi-squared {chi:.1f} (under 20.5 is normal)")
 assert set(count) == set(range(1, 7)) and chi < 20.5
-for label, n in C.DICE[:-2]:                              # every dice reaches every side, and nothing outside it
+SMALL = [d for d in C.DICE if d[1] <= 100]
+for label, n in SMALL:                                    # every dice reaches every side, and nothing outside it
     seen = {x for _ in range(max(4, n * 12 // 20)) for x in dice.roll(n, 20)[0]}
     assert seen == set(range(1, n + 1)), (label, seen)
-print("every side comes up on:", ", ".join(d[0] for d in C.DICE[:-2]))
-for label, n in C.DICE[-2:]:                              # the big ranges: inside the limits, and spread evenly over ten slices
+print("every side comes up on:", ", ".join(d[0] for d in SMALL))
+for label, n in [d for d in C.DICE if d[1] > 100]:        # the big ranges: inside the limits, and spread evenly over ten slices
     v = [x for _ in range(400) for x in dice.roll(n, 10)[0]]
     ten = collections.Counter((x - 1) * 10 // n for x in v)
     chi = sum((ten[i] - 400) ** 2 / 400 for i in range(10))
@@ -213,11 +215,37 @@ for args, want in ((("D20", 20, 1, 0, [17]), ("D20           17", "")), (("D20",
                    (("1 to 1000", 1000, 1, 0, [732]), ("1 to 1000", "732")), (("1 to 100", 100, 3, 0, [7, 41, 100]), ("3x 1 to 100", "7, 41, 100")),
                    (("COIN", 2, 10, 1, [1] * 10 + [2] * 10), ("10 COINS ADV 10H", "10 and 0 HEADS"))):
     assert C.result(*args) == want, (args, C.result(*args))
+# dates and times, against Python's own calendar
+for years in ((2000, 2099), (1897, 1905), (2024, 2024)):
+    C.YEARS = years
+    days = C.before(years[1] + 1) - C.before(years[0])
+    first = datetime.date(years[0], 1, 1)
+    assert first + datetime.timedelta(days - 1) == datetime.date(years[1], 12, 31)
+    for i in range(days):
+        d = first + datetime.timedelta(i)
+        assert C.date(i + 1) == f"{d:%a} {d.day} {d:%b} {d.year}".upper(), d
+    print(f"every date from {years[0]} to {years[1]} is right: {days}")
+C.YEARS = (2000, 2099)
+for i in range(1440):
+    t = datetime.datetime(2000, 1, 1) + datetime.timedelta(minutes=i)
+    assert C.clock(i + 1) == f"{t:%I:%M %p}".lstrip("0")
+    C.CLOCK = 24
+    assert C.clock(i + 1) == f"{t:%H:%M}"
+    C.CLOCK = 12
+last_moment = dict(C.DICE)["DATE+TIME"]
+assert C.spell("DATE+TIME", 1) == "SAT 1 JAN 2000 12:00 AM" and C.spell("DATE+TIME", last_moment) == "THU 31 DEC 2099 11:59 PM"
+assert C.screens("DATE", 0, 1, 0, [60]) == [("DATE", "TUE 29 FEB 2000")]
+assert C.screens("DATE+TIME", 0, 1, 0, [last_moment]) == [("THU 31 DEC 2099", "11:59 PM")]
+assert C.screens("DATE+TIME", 0, 10, 0, [last_moment] * 10)[9] == ("31 DEC 2099  #10", "11:59 PM")
+assert C.screens("MONTH", 12, 2, 0, [9, 11]) == [("2 MONTHS", "SEPTEMBER, "), ("2 MONTHS", "NOVEMBER")]
+assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 11, 12, 17)] == ["1 to 10", "1 to 10", "DATE", "DATE", "D4", "D4"]
 for label, n in C.DICE:                                   # nothing ever runs off the top line, or off the bottom one except long lists
     for c in range(1, C.MOST + 1):
         for m in range(3):
             one, two = C.result(label, n, c, m, [1 if label == "COIN" else n] * (c * (2 if m else 1)))
-            assert len(one) <= 16 and (len(two) <= 16 or not m or C.plain(label)), (one, two)
+            assert len(one) <= 16 and (len(two) <= 16 or not m or C.group(label)), (one, two)
+            for v in (n, rnd.randint(1, n), rnd.randint(1, n)):
+                assert all(len(x) <= 16 and len(y.rstrip()) <= 16 for x, y in C.screens(label, n, c, m, [v] * (c * (2 if m else 1)))), (label, c, v)
 assert C.pages("6+14+4+16+1+17+6+19+19+7") == ["6+14+4+16+1+17+", "6+19+19+7"] and C.pages("") == [""] and C.pages("H T H") == ["H T H"]
 assert C.pages("436890, 316914, 960661") == ["436890, 316914, ", "960661"]
 for n, sep in ((100, "+"), (1000000, ", ")):
@@ -251,6 +279,12 @@ assert int(TEXT["advantage"][0].split()[-1]) == hi[1] and int(TEXT["disadvantage
 numbers = [tap(KIND, 4 + i / 2) for i in range(9)] + [tap(ADV, 9), tap(ROLL, 10), tap(KIND, 12), tap(ROLL, 13), tap(MANY, 15), tap(MANY, 15.5), tap(ROLL, 17)]
 run(numbers, [(9.5, "plain numbers"), (11.5, "1 to 1000"), (14.5, "1 to a million"), (18.2, "three at once")], 20)
 assert TEXT["1 to 1000"][0].strip() == "1 to 1000" and 1 <= int(TEXT["1 to 1000"][1]) <= 1000 and "ADV" not in TEXT["plain numbers"][0]
+hold = lambda t: (KIND, t, t + 1)
+run([hold(4), hold(6), tap(ROLL, 8), tap(KIND, 10), tap(ROLL, 11), tap(KIND, 13), tap(ROLL, 14), tap(MANY, 16), tap(MANY, 16.5), tap(ROLL, 18), hold(300), tap(ADV, 303), hold(305)],
+    [(5.3, "held: numbers"), (7.3, "held: dates"), (9.5, "a date"), (12.5, "a time"), (15.5, "date and time"), (19.4, "three of them"), (21.9, "the second"), (302, "woken by a hold"), (307, "held: dice")], 308)
+assert TEXT["held: numbers"][0].startswith("1 to 10 ") and TEXT["held: dates"][0].startswith("DATE ") and TEXT["held: dice"][0].startswith("3D4 ")
+assert TEXT["woken by a hold"][0].startswith("3 DATE+TIMES") and TEXT["three of them"][0].endswith("#1") and TEXT["the second"][0].endswith("#2")
+datetime.datetime.strptime(TEXT["a date"][1].strip(), "%a %d %b %Y"), datetime.datetime.strptime(TEXT["a time"][1].strip(), "%I:%M %p")
 run([tap(ROLL, 4)], [(90, "")], 91)
 assert OUT["D7"][0] is False                              # the noise circuit and the screen are off while asleep
 del PICS[""]
@@ -261,7 +295,7 @@ SRC.clear(); SRC.update(GOOD); SRC["A1"] = hiss(0.08)
 s = C.Screen(); q = C.Power(s); q.on("")
 C.setup(s, C.Roller(Analog("A0"), Analog("A1"), Analog("A2")), Pin(ROLL))
 PICS["setting the trimmers"] = LCD.picture()
-sheet = Image.new("RGB", (4 * 220 + 16, 5 * 84 + 8), "#444444")
+sheet = Image.new("RGB", (4 * 220 + 16, -(-len(PICS) // 4) * 84 + 8), "#444444")
 for i, (label, p) in enumerate(PICS.items()):
     x, y = 16 + i % 4 * 220, 12 + i // 4 * 84
     sheet.paste(p, (x, y))

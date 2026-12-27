@@ -1,5 +1,5 @@
 # True random number board v1.3. Copy this file onto the XIAO's CIRCUITPY drive.
-# ROLL rolls. DICE picks the dice or a plain number range, HOW MANY picks how many, ADV/DIS steps through normal, advantage and disadvantage.
+# ROLL rolls. DICE picks what to roll (hold it to jump from dice to numbers to dates), HOW MANY picks how many, ADV/DIS steps through normal, advantage and disadvantage.
 # Hold DICE while switching on to set the two noise trimmers.
 import time
 from array import array
@@ -12,16 +12,32 @@ import hashlib
 DICE = [("D4", 4), ("D6", 6), ("D8", 8), ("D10", 10), ("D12", 12), ("D20", 20), ("D100", 100), ("COIN", 2),
         ("1 to 10", 10), ("1 to 100", 100), ("1 to 1000", 1000), ("1 to 1000000", 1000000)]
 # Add your own above, such as ("D3", 3) or ("1 to 37", 37). A name starting with "1 to" gives plain numbers: no total, and no advantage.
+YEARS = 2000, 2099          # random dates run from 1 January of the first year to 31 December of the last
+CLOCK = 12                  # 12 shows 2:05 PM, 24 shows 14:05
 FIRST = 1                   # which of those it starts on: 0 is the D4, 1 is the D6, and so on
 MOST = 10                   # the most dice at once
 SAMPLES = 512               # readings taken from each noise source for every roll
 QUIET, LOUD = 0.06, 0.60    # volts of noise (RMS) allowed
 CLIPPED = 0.02              # share of readings allowed to hit the top or bottom
 SLEEP = 60                  # seconds without a button before the screen and the noise circuit turn off, to save the battery
+HOLD = 0.6                  # seconds to hold DICE to jump to the next group
 WARM = 0.7                  # seconds the noise circuit needs after it turns on
 LOW, FULL = 3.5, 4.1        # battery volts
 VOLT = 65535 / 3.3
 MODES = ("", "ADV", "DIS")
+DAYS = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+MONTHS = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER")
+
+
+def before(year):
+    """Days from 1 January of year 1 (a Monday) to 1 January of this year."""
+    y = year - 1
+    return y * 365 + y // 4 - y // 100 + y // 400
+
+
+SPAN = before(YEARS[1] + 1) - before(YEARS[0])              # how many different dates there are
+WORDS = [("DATE", SPAN), ("TIME", 1440), ("DATE+TIME", SPAN * 1440), ("WEEKDAY", 7), ("MONTH", 12), ("LETTER", 26)]
+DICE += WORDS                                               # each is rolled like a dice with that many sides, then put into words
 
 
 class Screen:
@@ -233,9 +249,57 @@ def plain(label):
     return label.startswith("1 to")
 
 
+def group(label):
+    """0 dice, 1 plain numbers, 2 dates and other words. Only dice have totals and advantage."""
+    return 1 if plain(label) else 2 if label in [w[0] for w in WORDS] else 0
+
+
+def jump(k):
+    """The first choice in the next group."""
+    was = group(DICE[k][0])
+    while group(DICE[k][0]) == was:
+        k = (k + 1) % len(DICE)
+    return k
+
+
+def date(n):
+    """Day n as words. Day 1 is 1 January of the first year."""
+    n, year = n - 1, YEARS[0]
+    week = DAYS[(before(year) + n) % 7]
+    while n >= before(year + 1) - before(year):
+        n -= before(year + 1) - before(year)
+        year += 1
+    leap, month = before(year + 1) - before(year) - 365, 0
+    for size in (31, 28 + leap, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31):
+        if n < size:
+            break
+        n -= size
+        month += 1
+    return "%s %d %s %d" % (week[:3], n + 1, MONTHS[month][:3], year)
+
+
+def clock(n):
+    """Minute n of the day as words. Minute 1 is midnight."""
+    h, m = (n - 1) // 60, (n - 1) % 60
+    return "%02d:%02d" % (h, m) if CLOCK == 24 else "%d:%02d %s" % (h % 12 or 12, m, "PM" if h > 11 else "AM")
+
+
+def spell(label, n):
+    """What the number n stands for."""
+    if label == "DATE":
+        return date(n)
+    if label == "TIME":
+        return clock(n)
+    if label == "DATE+TIME":
+        return date((n - 1) // 1440 + 1) + " " + clock((n - 1) % 1440 + 1)
+    return DAYS[n - 1] if label == "WEEKDAY" else MONTHS[n - 1] if label == "MONTH" else chr(64 + n) if label == "LETTER" else str(n)
+
+
 def title(label, count, mode):
     if plain(label):
         return label if count == 1 else "%dx %s" % (count, label)
+    if group(label):
+        return label if count == 1 else "%d %sS" % (count, label)
     s = label if count == 1 else ("%d COINS" % count if label == "COIN" else "%d%s" % (count, label))
     return s + (" " + MODES[mode] if mode else "")
 
@@ -244,8 +308,8 @@ def result(label, sides, count, mode, dice):
     """The two lines for a roll. With advantage everything is rolled twice, and the better (or worse) total counts."""
     sets = [dice[i:i + count] for i in range(0, len(dice), count)]
     name = title(label, count, mode)
-    if plain(label):
-        return name, ", ".join(str(v) for v in dice)
+    if group(label):
+        return name, ", ".join(spell(label, v) for v in dice)
     if label == "COIN":                                     # 1 is heads
         heads = [s.count(1) for s in sets]
         best = max(heads) if mode < 2 else min(heads)
@@ -275,6 +339,22 @@ def pages(s):
     return out
 
 
+def screens(label, sides, count, mode, dice):
+    """Everything to show for a roll, as a list of (top line, bottom line). They take turns. Each date gets a screen of its own."""
+    if label not in ("DATE", "DATE+TIME"):
+        one, two = result(label, sides, count, mode, dice)
+        return [(one, p) for p in pages(two)]
+    out = []
+    for i, v in enumerate(dice):
+        one, two = title(label, count, mode), spell(label, v)
+        if label == "DATE+TIME":                            # the date on top and the time below
+            one, two = date((v - 1) // 1440 + 1), clock((v - 1) % 1440 + 1)
+            if count > 1:
+                one = one[4:]                               # no weekday, to leave room for the #10
+        out.append((ends(one, "#%d" % (i + 1)) if count > 1 else one, two))
+    return out
+
+
 def setup(screen, roller, roll):
     """Live view of the noise, for setting the trimmers. ROLL ends it."""
     while roll.value:
@@ -299,7 +379,7 @@ def main():
     power.on("RANDOM DICE", "Warming up...")
     if adjust:
         setup(screen, roller, keys[0])
-    k, count, mode, long = FIRST, 1, 0, [""]
+    k, count, mode, long, held = FIRST, 1, 0, [], None
 
     def ready():
         return ends(title(DICE[k][0], count, mode), power.picture()), "LOW BATTERY" if power.low() else "Press ROLL"
@@ -311,36 +391,42 @@ def main():
         hit = [w and not n for w, n in zip(was, now)]
         was = now
         if any(hit):
-            asleep, long = not power.five.value, [""]
+            asleep, long, held = not power.five.value, [], None
             if hit[0]:
                 label, sides = DICE[k]
-                m = 0 if plain(label) else mode
+                m = 0 if group(label) else mode
                 power.on(title(label, count, m), "Rolling...")
                 dice, why = roller.roll(sides, count * (2 if m else 1))
-                one, two = (why, "SEE THE GUIDE") if why else result(label, sides, count, m, dice)
-                print(one, "|", two)
-                if not two and power.low():
-                    two = "LOW BATTERY"
-                long = pages(two)
-                two = long[0]
-                screen.show(one, two)
+                long = [(why, "SEE THE GUIDE")] if why else screens(label, sides, count, m, dice)
+                for one, two in long:
+                    print(one, "|", two)
+                if not long[0][1] and power.low():
+                    long = [(long[0][0], "LOW BATTERY")]
+                screen.show(*long[0])
             else:
                 if not asleep:                              # the press that wakes it changes nothing
                     if hit[1]:
+                        held = k, time.monotonic()
                         k = (k + 1) % len(DICE)
                     elif hit[2]:
                         count = count % MOST + 1
-                    elif not plain(DICE[k][0]):
+                    elif not group(DICE[k][0]):
                         mode = (mode + 1) % 3
                 power.on(*ready())
             touched, step = time.monotonic(), 0
+        elif held and now[1]:
+            held = None                                     # DICE was let go
+        elif held and time.monotonic() - held[1] > HOLD:    # DICE held down: on to the next group
+            k, held = jump(held[0]), None
+            power.on(*ready())
+            touched = time.monotonic()
         elif power.five.value:
             idle = time.monotonic() - touched
             if idle > SLEEP:
                 power.off()
             elif len(long) > 1 and idle > 2.5 * (step + 1):  # too long for the screen: turn the page
                 step += 1
-                screen.show(one, long[step % len(long)])
+                screen.show(*long[step % len(long)])
         time.sleep(0.03)                                    # also steadies the buttons
 
 

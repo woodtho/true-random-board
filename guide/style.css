@@ -92,6 +92,7 @@ footer{margin-top:70px;color:var(--muted);font-size:14.5px}
 .b1{--f:35%}.b2{--f:55%}.b3{--f:75%}.b4{--f:100%}
 .led{--x:49.6;--y:2.1;--w:3.8;--h:3.8;border-radius:50%;background:#0b3d1d}
 .lit .led{background:#3dff7c;box-shadow:0 0 calc(3*var(--u)) calc(1.2*var(--u)) #3dff7c}
+#sim [data-key]{user-select:none;-webkit-touch-callout:none}
 .hot{border:0;background:transparent;cursor:pointer;border-radius:22%;padding:0;touch-action:manipulation}
 .hot:hover{box-shadow:0 0 0 calc(.6*var(--u)) #ffd23f}
 .hot:active{background:rgba(0,0,0,.35)}
@@ -124,13 +125,57 @@ footer{margin-top:70px;color:var(--muted);font-size:14.5px}
 #sim-tally em{font:11px/18px var(--body);text-align:center;color:var(--muted);white-space:nowrap}
 #sim-tally>b{position:absolute;left:0;right:0;border-top:2px dashed var(--ring)}
 
-@media(max-width:1080px){.sim-grid{grid-template-columns:minmax(0,1fr)}}
+/* follow a roll */
+#follow{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:18px}
+.w-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.w-top label{font-weight:600;margin-right:4px}
+#follow select{font:15px var(--body);padding:7px;border-radius:7px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg)}
+#follow button{font:600 15px var(--body);border-radius:7px;padding:8px 14px;cursor:pointer;border:1.5px solid var(--acc);background:transparent;color:var(--acc)}
+#follow button.go{background:var(--acc);color:var(--acc-fg);padding-inline:22px}
+.w-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px}
+#w-svg{display:block;width:100%;height:auto;border-radius:10px;cursor:pointer}
+#w-svg .dim{fill:#0c1410;fill-opacity:.5}
+#w-svg .wire{fill:none;stroke-width:.95;stroke-linejoin:round;stroke-linecap:round}
+#w-old .wire{opacity:.22;stroke-width:.6}
+#w-svg .dot{fill:#fff}
+#w-svg .ring{fill:#ffd23f;fill-opacity:.1;stroke:#ffd23f;stroke-width:.35}
+#w-svg .tag{fill:#ffd23f}
+#w-tags text{font-family:var(--body);font-weight:700;text-anchor:middle;fill:#14180f}
+#w-hit rect{fill:transparent}
+#w-hit rect.on{stroke:#fff;stroke-width:.6;fill:#fff;fill-opacity:.25}
+#w-lcd .frame{fill:#0b0d0c;stroke:#4a5a50;stroke-width:.3}
+#w-lcd .glass{fill:#16214e}
+.lit #w-lcd .glass{fill:#2238f0}
+#w-lcd text{font-family:var(--mono);font-weight:600;fill:#fff;text-anchor:middle}
+#follow .inline{white-space:nowrap}
+#w-about{min-height:1.6em;margin:6px 0}
+#w-steps{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-wrap:wrap;gap:5px}
+#w-steps li{margin:0}
+#w-steps button{padding:4px 9px;font-size:13.5px;border-color:var(--line);color:var(--fg)}
+#w-steps button[aria-current=step]{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}
+#follow h4{font-size:20px}
+#w-text{min-height:15em}
+#w-text p,#w-text ul{margin:0 0 10px}
+#w-scope{width:100%;height:auto;border-radius:8px;background:var(--scope)}
+#w-scope+p{margin:6px 0 0}
+
+/* the drawings in "How the random numbers work" */
+.draw svg{padding:14px 10px 6px;max-width:760px;margin:0 auto}
+.draw text{font-family:var(--body);fill:var(--fg)}
+.draw .m{fill:var(--muted)}
+.draw .a{fill:var(--acc)}
+.draw .bad{fill:var(--line)}
+.draw .w{fill:var(--acc-fg);font-weight:700}
+.draw .l{fill:none;stroke:var(--acc);stroke-width:1.6;stroke-linejoin:round}
+.draw .x{stroke:var(--muted);stroke-width:1;fill:none}
+
+@media(max-width:1080px){.sim-grid,.w-grid{grid-template-columns:minmax(0,1fr)}#w-text{min-height:0}}
 @media(max-width:860px){
 .shell{display:block}
 nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:16px}
 main{padding:24px 16px 80px}
 .sim-grid.two{grid-template-columns:minmax(0,1fr)}
-#sim{padding:12px}
+#sim,#follow{padding:12px}
 .top{display:block;position:fixed;right:12px;bottom:12px;background:var(--acc);color:var(--acc-fg);padding:8px 13px;border-radius:8px;text-decoration:none;font-weight:600}
 }
 @media print{
