@@ -10,10 +10,10 @@ hiss, a small controller listens to both, and each press of ROLL turns fresh noi
 - D4, D6, D8, D10, D12, D20, D100, a coin, and plain numbers up to 1,000,000
 - Random dates, times, weekdays and months
 - Random words (from a list of 2,938 you can change), letters, and codes of letters and digits
-- Playing cards dealt from a real deck, names from a hat, lottery numbers and 8 ball answers
+- Playing cards dealt from one deck, names from a hat, lottery numbers and 8 ball answers
 - A "no repeats" setting for numbers, dates and words
 - 1 to 10 dice at once, with a total
-- An advantage/disadvantage key
+- A MODIFY key: advantage and disadvantage for dice, one deck or a new one for cards, capitals or small letters for codes (it's printed ADV/DIS on the v1.3 board)
 - Runs on a rechargeable battery, charged over USB-C
 - Checks its own noise before every roll, and shows no number if something's wrong
 
@@ -36,7 +36,7 @@ hiss, a small controller listens to both, and each press of ROLL turns fresh noi
 | Circuit and board | KiCad's own checks, plus a list of connections written by hand from the datasheets | `pcb/check.py` |
 | Noise amplifier and power | A circuit simulation. The strength of the transistors' noise is assumed | `pcb/simulate.py` |
 | Software | Run against a pretend board, with eight kinds of fault | `software/test_code.py` |
-| Web simulation | Compared with `code.py`: 1,600 rolls and lists, 16,192 dates, times and words, 500 draws from a hat, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
+| Web simulation | Compared with `code.py`: 1,680 rolls and lists, 16,290 dates, times and words, 500 draws from a hat, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
 | Dates | Every day from 2000 to 2099, against Python's own calendar | `software/test_code.py` |
 | Signal view | Every route is traced along the board's real copper. A route that isn't there is an error | `guide/signals.py` |
 | Case | Every part against every other and the board, with the keys pressed and the switch both ways | `cad/case.py` |

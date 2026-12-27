@@ -17,9 +17,10 @@ spec = importlib.util.spec_from_file_location("trng_code", HERE.parent / "softwa
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 R = random.Random(3)
+CASED = [(c, len(C.CASES[c])) for c in ("code", "Code")]
 cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED, C.HOLD, C.CLOCK, list(C.YEARS)], "jump": [C.jump(k) for k in range(len(C.DICE))],
-         "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS + C.GAMES[:-1] for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 3000) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
-for label, n in C.DICE:
+         "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS + C.GAMES[:-1] + CASED for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 3000) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
+for label, n in C.DICE + CASED:
     for c in range(1, C.MOST + 1):
         for m in ((0,) if C.group(label) else (0, 1, 2)):
             for _ in range(4):
@@ -35,10 +36,10 @@ for _ in range(500):                                        # taking things out 
     rolls = [R.randint(1, n - len(gone) - i) for i in range(R.randint(1, min(10, n - len(gone))))]
     cases["draw"].append([rolls, gone, C.draw(rolls, gone)])
 cases["swap"] = []
-for label, _ in C.DICE:
+for label, n in C.DICE + CASED:
     if C.group(label):
         out = {}
-        cases["swap"].append([label, [[C.swap(label, out), label in out] for _ in range(3)]])
+        cases["swap"].append([label, n, [[C.swap(label, out), label in out, C.prompt(label, n, out)] for _ in range(3)]])
 for _ in range(120):
     s, k = R.choice([0.01, .05, .07, .2, .3, .55, .7, 1.5]), R.choice([0, 0, .3, .7, 1])
     a = [max(0, min(65535, int((1.58 + R.gauss(0, s)) * C.VOLT))) for _ in range(512)]
@@ -56,7 +57,7 @@ for(const [a,w] of c.screens) if(!eq(T.screens(...a),w)) bad.push(["screens",a,T
 if(!eq(c.jump,T.DICE.map((_,k)=>T.jump(k)))) bad.push("jump"); for(const [l,n,w] of c.spell) if(T.spell(l,n)!==w) bad.push(["spell",l,n,T.spell(l,n),w]);
 for(const [a,w] of c.pages) if(!eq(T.pages(a),w)) bad.push(['pages',a,w]);
 for(const [a,b,v,w] of c.fault){const g=T.fault(a,b,v); if(g!==w) bad.push(['fault',v,g,w]);}
-for(const [r,g,w] of c.draw) if(!eq(T.draw(r,g),w)) bad.push(['draw',r,g,w]); for(const [l,w] of c.swap){const o={}, g=[0,1,2].map(()=>[T.swap(l,o),!!o[l]]); if(!eq(g,w)) bad.push(['swap',l,g,w]);}
+for(const [r,g,w] of c.draw) if(!eq(T.draw(r,g),w)) bad.push(['draw',r,g,w]); for(const [l,n,w] of c.swap){const o={}, g=[0,1,2].map(()=>[T.swap(l,o),!!o[l],T.prompt(l,n,o)]); if(!eq(g,w)) bad.push(['swap',l,g,w]);}
 for(const [v,w] of c.level) if(T.level(v)!==w) bad.push(['level',v,T.level(v),w]);
 (async()=>{ const base={noiseA:.03,noiseB:.03,turnA:.88,turnB:.88,volts12:12,broken:''}, say={};
  for(const [n,ch] of Object.entries({good:{},q1:{broken:'q1'},hum:{broken:'hum'},copy:{broken:'copy'},no12:{volts12:0.4},quiet:{turnB:0,noiseB:.012},loud:{turnA:1,noiseA:.05}})){

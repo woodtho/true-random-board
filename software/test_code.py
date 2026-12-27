@@ -194,6 +194,9 @@ for label, n, hand in (("CARD", 52, 5), ("NAME", 8, 3), ("WEEKDAY", 7, 10), ("1 
             got += v
         assert sorted(got + start) == list(range(1, n + 1))
         assert len(C.play(dice, label, n, hand, m, out)[0]) == min(hand, n) == len(out[label]), "it starts again"
+for _ in range(30):                                       # a new deck each time: never two the same in one hand, and nothing is remembered
+    out = {}
+    assert len(set(C.play(dice, "CARD", 52, 10, 0, out)[0])) == 10 and out == {}
 orders = collections.Counter(tuple(C.play(dice, "HAT", 4, 4, 0, {"HAT": []})[0]) for _ in range(4800))
 chi = sum((v - 200) ** 2 / 200 for v in orders.values())
 print(f"4800 shuffles of 4 things: {len(orders)} of 24 orders seen, chi-squared {chi:.1f} (under 49.7 is normal)")
@@ -273,6 +276,8 @@ assert [C.DICE[C.jump(k)][0] for k in (0, 7, 8, 11, 12, 16, 17, 19, 20, 23)] == 
 listed = (HERE / "words.txt").read_text(encoding="ascii").upper().split("\n")[:-1]
 assert [C.word("WORD", i + 1) for i in range(len(C.SPOTS["WORD"]))] == listed == sorted(set(listed)), "every word is usable, sorted and listed once"
 assert C.screens("CODE", 36, 8, 0, [11, 1, 36, 27, 26, 2, 3, 4]) == [("CODE, 8 LONG", "KA90ZBCD")] and C.result("CODE", 36, 1, 0, [36]) == ("CODE, 1 LONG", "9")
+assert [len(C.CASES[c]) for c in ("CODE", "code", "Code")] == [36, 36, 62] == [len(set(C.CASES[c])) for c in ("CODE", "code", "Code")]
+assert C.screens("code", 36, 10, 0, [11, 1, 36, 27, 26, 2, 3, 4, 5, 6]) == [("code, 10 LONG", "ka90zbcdef")] and C.screens("Code", 62, 4, 0, [1, 36, 37, 62]) == [("Code, 4 LONG", "A9az")]
 assert C.screens("WORD", 0, 2, 0, [listed.index("ZOO") + 1, listed.index("ROLLER COASTER") + 1]) == [("2 WORDS", "ZOO, "), ("2 WORDS", "ROLLER COASTER")]
 with tempfile.TemporaryDirectory() as t:                  # someone else's list: Windows line ends, gaps, no last line end, and words that can't be used
     os.chdir(t)
@@ -293,8 +298,10 @@ assert C.screens(C.PICK, 49, 1, 0, [3, 12, 19, 27, 33, 45]) == [(" 3 12 19    6/
 assert C.screens(C.PICK, 49, 2, 0, [3, 12, 19, 27, 33, 45, 1, 2, 3, 4, 5, 49])[1] == (" 1  2  3      #2", " 4  5 49")
 assert len(set(C.BALL)) == 20 and max(map(len, C.BALL)) <= 16
 print(f"all {len(listed)} words read back correctly, and an untidy list is coped with")
-for label, n in C.DICE:                                   # nothing ever runs off the top line, or off the bottom one except long lists
+for label, n in C.DICE + [(c, len(C.CASES[c])) for c in ("code", "Code")]:      # nothing ever runs off the top line, or off the bottom one except long lists
     for c in range(1, C.MOST + 1):
+        for o in ({}, {label: []}, {label: [1]}):
+            assert len(C.prompt(label, n, o)) <= 16
         for m in (0,) if C.group(label) else range(3):    # only dice have advantage
             one, two = C.result(label, n, c, m, [1 if label == "COIN" else n] * (c * (2 if m else 1)))
             assert len(one) <= 16 and (len(two) <= 16 or not m or C.group(label)), (one, two)
@@ -334,16 +341,24 @@ numbers = [tap(KIND, 4 + i / 2) for i in range(9)] + [tap(ADV, 9), tap(ROLL, 10)
 run(numbers, [(9.5, "plain numbers"), (11.5, "1 to 1000"), (14.5, "1 to a million"), (18.2, "three at once")], 20)
 assert TEXT["1 to 1000"][0].strip() == "1 to 1000" and 1 <= int(TEXT["1 to 1000"][1]) <= 1000 and "ADV" not in TEXT["plain numbers"][0]
 hold = lambda t: (KIND, t, t + 1)
-run([hold(4), hold(6), tap(ROLL, 8), tap(KIND, 10), tap(ROLL, 11), tap(KIND, 13), tap(ROLL, 14), tap(MANY, 16), tap(MANY, 16.5), tap(ROLL, 18), hold(300), tap(ADV, 303), hold(305), tap(ROLL, 307), tap(KIND, 311), tap(ROLL, 313), hold(316), tap(ROLL, 318), tap(ADV, 320), tap(ROLL, 322), tap(KIND, 324), tap(ROLL, 325), tap(ROLL, 327), tap(ROLL, 329), tap(KIND, 332), tap(ROLL, 333), tap(KIND, 336), tap(ROLL, 337), hold(341), hold(343), tap(ADV, 345), tap(ROLL, 347), tap(ADV, 349)],
+run([hold(4), hold(6), tap(ROLL, 8), tap(KIND, 10), tap(ROLL, 11), tap(KIND, 13), tap(ROLL, 14), tap(MANY, 16), tap(MANY, 16.5), tap(ROLL, 18), hold(300), tap(ADV, 303), hold(305), tap(ROLL, 307), tap(KIND, 311), tap(ROLL, 313), hold(316), tap(ROLL, 318), tap(ADV, 320), tap(ADV, 320.4), tap(ROLL, 322), tap(KIND, 324), tap(ROLL, 325), tap(ROLL, 327), tap(ROLL, 329), tap(KIND, 332), tap(ROLL, 333), tap(KIND, 336), tap(ROLL, 337), hold(341), hold(343), tap(ADV, 345), tap(ROLL, 347), tap(ADV, 349)],
     [(5.3, "held: numbers"), (7.3, "held: dates"), (9.5, "a date"), (12.5, "a time"), (15.5, "date and time"), (19.4, "three of them"), (21.9, "the second"), (302, "woken by a hold"), (306.8, "held: words"), (308.5, "three words"), (314.5, "a code"), (317.5, "held: games"), (319.5, "three cards"), (321, "shuffled"), (323.5, "after a shuffle"), (326.5, "three names"), (330.5, "the last two"), (334.5, "8 ball"), (338.5, "lottery"), (342.5, "held: dice"), (346, "no repeats"), (348.5, "numbers, no repeats"), (350, "repeats again")], 351)
 assert TEXT["held: numbers"][0].startswith("1 to 10 ") and TEXT["held: dates"][0].startswith("DATE ") and TEXT["held: dice"][0].startswith("3D4 ")
 assert TEXT["woken by a hold"][0].startswith("3 DATE+TIMES") and TEXT["three of them"][0].endswith("#1") and TEXT["the second"][0].endswith("#2")
 assert TEXT["held: words"][0].startswith("3 WORDS ") and TEXT["three words"][1].split(",")[0].strip() in listed
 assert TEXT["a code"][0].strip() == "CODE, 3 LONG" and len(TEXT["a code"][1].strip()) == 3 and set(TEXT["a code"][1].strip()) <= set(C.CHARS)
-assert TEXT["three cards"][0] == TEXT["after a shuffle"][0] == "3 CARDS  49 LEFT" and TEXT["shuffled"][1].strip() == "SHUFFLED"
+assert TEXT["three cards"][0] == TEXT["after a shuffle"][0] == "3 CARDS  49 LEFT" and TEXT["shuffled"][1].strip() == "52 LEFT: ROLL"
 assert TEXT["three names"][0] == "3 NAMES   5 LEFT" and TEXT["the last two"][0] == "2 NAMES   0 LEFT" and TEXT["lottery"][0].endswith("#1")
 assert TEXT["no repeats"][1] == "NO REPEATS: ROLL" and len(set(TEXT["numbers, no repeats"][1].split(","))) == 3 and TEXT["repeats again"][1].strip() == "REPEATS ALLOWED"
 datetime.datetime.strptime(TEXT["a date"][1].strip(), "%a %d %b %Y"), datetime.datetime.strptime(TEXT["a time"][1].strip(), "%I:%M %p")
+run([(KIND, 4, 5)] + [(KIND, 6 + 2 * i, 7 + 2 * i) for i in range(3)] + [tap(MANY, 13 + i / 2) for i in range(4)] + [tap(ROLL, 16), tap(MANY, 18), tap(MANY, 18.5), tap(ROLL, 20), (MANY, 22, 23), tap(ROLL, 24), tap(ADV, 26), tap(ROLL, 28), tap(ROLL, 30), tap(ADV, 32)],
+    [(15.4, "a deck of cards"), (17.5, "five cards"), (19.4, "same deck"), (21.5, "seven more"), (23.5, "held: back to 1"), (25.5, "one card"), (27, "new deck each time"), (29.5, "a new deck"), (33.4, "the deck again")], 34)
+assert TEXT["same deck"][1].strip() == "47 LEFT: ROLL" and TEXT["seven more"][0] == "7 CARDS  40 LEFT" and TEXT["held: back to 1"][0].startswith("CARD ") and TEXT["one card"][1].endswith("39 LEFT")
+assert TEXT["new deck each time"][1].strip() == "NEW DECK: ROLL" and "LEFT" not in "".join(TEXT["a new deck"]) and TEXT["the deck again"][1].strip() == "52 LEFT: ROLL"
+run([(KIND, 4 + 2 * i, 5 + 2 * i) for i in range(3)] + [tap(KIND, 10)] + [tap(MANY, 11 + i / 2) for i in range(9)] + [tap(ADV, 16), tap(ROLL, 17), tap(ADV, 19), tap(ROLL, 20), tap(ADV, 22), (MANY, 24, 25)],
+    [(16.7, "lowercase"), (18.5, "a small code"), (19.7, "mixed case"), (21.5, "a mixed code"), (23, "capitals"), (25.4, "back to one")], 26)
+assert TEXT["a small code"][0].strip() == "code, 10 LONG" and TEXT["a small code"][1].strip() == TEXT["a small code"][1].strip().lower() and len(TEXT["a mixed code"][1].strip()) == 10
+assert TEXT["capitals"][1].strip() == "UPPERCASE: ROLL" and TEXT["back to one"][0].startswith("CODE, 1 LONG")
 run([tap(ROLL, 4)], [(90, "")], 91)
 assert OUT["D7"][0] is False                              # the noise circuit and the screen are off while asleep
 del PICS[""]

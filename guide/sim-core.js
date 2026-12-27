@@ -10,7 +10,7 @@
   const div = (a, b) => Math.floor(a / b);
   const before = year => { const y = year - 1; return y * 365 + div(y, 4) - div(y, 100) + div(y, 400); };
   const SPAN = before(YEARS[1] + 1) - before(YEARS[0]);
-  const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", CASES = { CODE: CHARS, code: CHARS.toLowerCase(), Code: CHARS + [...CHARS.toLowerCase()].filter(c => !CHARS.includes(c)).join("") };
   const lines = (web, file) => (web || require("fs").readFileSync(__dirname + "/../software/" + file, "utf8")).split("\n").map(w => w.trim().toUpperCase()).filter(Boolean);
   const LISTS = { WORD: lines(root.WORDLIST, "words.txt"), NAME: lines(root.NAMELIST, "names.txt") }, LOTTO = [6, 49];
   const RANKS = ["ACE", "2", "3", "4", "5", "6", "7", "8", "9", "10", "JACK", "QUEEN", "KING"], SUITS = ["SPADES", "HEARTS", "DIAMONDS", "CLUBS"];
@@ -92,6 +92,7 @@
     return now;
   }
   async function play(roller, label, sides, count, mode, out) {
+    if (HATS.includes(label) && !out[label]) out = { [label]: [] };
     if (label === PICK) {
       const [balls, top] = LOTTO, all = [], [dice, why] = await roller.pick(Array.from({ length: balls * count }, (_, i) => top - i % balls));
       if (why) return [null, why];
@@ -106,14 +107,18 @@
     return [dice, null];
   }
   function swap(label, out) {
-    if (HATS.includes(label)) { out[label] = []; return "SHUFFLED"; }
-    if (out[label]) { delete out[label]; return "REPEATS ALLOWED"; }
-    if (group(label) < 4 && label !== "CODE") out[label] = [];
+    if (out[label]) { delete out[label]; return HATS.includes(label) ? "" : "REPEATS ALLOWED"; }
+    if (group(label) < 4 || HATS.includes(label)) out[label] = [];
     return "";
+  }
+  function prompt(label, sides, out) {
+    if (CASES[label]) return { CODE: "UPPERCASE", code: "lowercase", Code: "Mixed case" }[label] + ": ROLL";
+    if (HATS.includes(label)) return out[label] ? (sides - out[label].length || sides) + " LEFT: ROLL" : label === "CARD" ? "NEW DECK: ROLL" : "FULL HAT: ROLL";
+    return out[label] ? "NO REPEATS: ROLL" : "Press ROLL";
   }
   const ends = (l, r) => l + " ".repeat(Math.max(1, 16 - l.length - r.length)) + r;
   const plain = label => label.startsWith("1 to");
-  const group = label => plain(label) ? 1 : DATES.some(d => d[0] === label) ? 2 : LETTERS.some(d => d[0] === label) ? 3 : GAMES.some(d => d[0] === label) ? 4 : 0;
+  const group = label => plain(label) ? 1 : CASES[label] ? 3 : DATES.some(d => d[0] === label) ? 2 : LETTERS.some(d => d[0] === label) ? 3 : GAMES.some(d => d[0] === label) ? 4 : 0;
   function jump(k) { const was = group(DICE[k][0]); while (group(DICE[k][0]) === was) k = (k + 1) % DICE.length; return k; }
   function date(n) {
     let year = YEARS[0], month = 0; n--;
@@ -133,13 +138,13 @@
     if (LISTS[label]) return LISTS[label][n - 1];
     if (label === "CARD") return RANKS[(n - 1) % 13] + " OF " + SUITS[div(n - 1, 13)];
     if (label === "8 BALL") return BALL[n - 1];
-    if (label === "CODE") return CHARS[n - 1];
+    if (CASES[label]) return CASES[label][n - 1];
     return label === "WEEKDAY" ? DAYS[n - 1] : label === "MONTH" ? MONTHS[n - 1] : label === "LETTER" ? String.fromCharCode(64 + n) : "" + n;
   }
   const short = n => { const r = RANKS[(n - 1) % 13]; return (/\d/.test(r) ? r : r[0]) + SUITS[div(n - 1, 13)][0]; };
   function title(label, count, mode) {
     if (plain(label) || label === "8 BALL" || label === PICK) return count === 1 ? label : count + "x " + label;
-    if (label === "CODE") return "CODE, " + count + " LONG";
+    if (CASES[label]) return label + ", " + count + " LONG";
     if (group(label)) return count === 1 ? label : count + " " + label + "S";
     const s = count === 1 ? label : label === "COIN" ? count + " COINS" : count + label;
     return s + (mode ? " " + MODES[mode] : "");
@@ -148,7 +153,7 @@
     const sets = [], name = title(label, count, mode);
     for (let i = 0; i < dice.length; i += count) sets.push(dice.slice(i, i + count));
     if (label === "CARD" && count > 1) return [name, dice.map(short).join(" ")];
-    if (group(label)) return [name, dice.map(v => spell(label, v)).join(label === "CODE" ? "" : ", ")];
+    if (group(label)) return [name, dice.map(v => spell(label, v)).join(CASES[label] ? "" : ", ")];
     const pick = v => mode < 2 ? Math.max(...v) : Math.min(...v);
     if (label === "COIN") {
       const heads = sets.map(s => s.filter(v => v === 1).length), best = pick(heads);
@@ -215,6 +220,6 @@
     }
     return [xs, ys];
   }
-  const api = { HATS, PICK, LOTTO, play, swap, draw, short, YEARS, CLOCK, HOLD, group, jump, spell, clock, screens, DICE, FIRST, MOST, SLEEP, WARM, LOW, FULL, QUIET, LOUD, CLIPPED, VOLT, measure, alike, fault, Roller, ends, plain, title, result, pages, level, gather, gain };
+  const api = { CASES, prompt, HATS, PICK, LOTTO, play, swap, draw, short, YEARS, CLOCK, HOLD, group, jump, spell, clock, screens, DICE, FIRST, MOST, SLEEP, WARM, LOW, FULL, QUIET, LOUD, CLIPPED, VOLT, measure, alike, fault, Roller, ends, plain, title, result, pages, level, gather, gain };
   if (typeof module !== "undefined") module.exports = api; else root.TRNG = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,6 +1,7 @@
 # True random number board v1.3. Copy this file, words.txt and names.txt onto the XIAO's CIRCUITPY drive.
-# ROLL rolls. DICE picks what to roll (hold it to jump to the next group), HOW MANY picks how many.
-# ADV/DIS steps through normal, advantage and disadvantage for dice. For most other things it turns "no repeats" on and off, and for cards and names it shuffles.
+# ROLL rolls. DICE picks what to roll (hold it to jump to the next group), HOW MANY picks how many (hold it to go back to 1).
+# MODIFY (printed ADV/DIS on the board) steps through normal, advantage and disadvantage for dice. For a code it picks capitals, small letters or both.
+# For cards and names it picks one deck that runs down, or a new deck each time. For most other things it turns "no repeats" on and off.
 # Hold DICE while switching on to set the two noise trimmers.
 import time
 from array import array
@@ -16,6 +17,7 @@ DICE = [("D4", 4), ("D6", 6), ("D8", 8), ("D10", 10), ("D12", 12), ("D20", 20), 
 YEARS = 2000, 2099          # random dates run from 1 January of the first year to 31 December of the last
 CLOCK = 12                  # 12 shows 2:05 PM, 24 shows 14:05
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"               # what a random CODE is made of
+CASES = {"CODE": CHARS, "code": CHARS.lower(), "Code": CHARS + "".join(c for c in CHARS.lower() if c not in CHARS)}     # capitals, small letters, both
 LOTTO = 6, 49               # how many balls (up to 8), and the highest number (up to 99)
 FIRST = 1                   # which of those it starts on: 0 is the D4, 1 is the D6, and so on
 MOST = 10                   # the most dice at once
@@ -23,7 +25,7 @@ SAMPLES = 512               # readings taken from each noise source for every ro
 QUIET, LOUD = 0.06, 0.60    # volts of noise (RMS) allowed
 CLIPPED = 0.02              # share of readings allowed to hit the top or bottom
 SLEEP = 60                  # seconds without a button before the screen and the noise circuit turn off, to save the battery
-HOLD = 0.6                  # seconds to hold DICE to jump to the next group
+HOLD = 0.6                  # seconds to hold DICE to jump to the next group, or HOW MANY to go back to 1
 WARM = 0.7                  # seconds the noise circuit needs after it turns on
 LOW, FULL = 3.5, 4.1        # battery volts
 VOLT = 65535 / 3.3
@@ -281,6 +283,8 @@ def draw(rolls, gone):
 
 def play(roller, label, sides, count, mode, out):
     """(the numbers, None) or (None, the fault). out holds what has already come out, for each choice that mustn't repeat."""
+    if label in HATS and label not in out:                  # a new deck every time
+        out = {label: []}
     if label == PICK:                                       # each ticket starts with every ball
         balls, top = LOTTO
         dice, why = roller.pick([top - i for i in range(balls)] * count)
@@ -297,16 +301,22 @@ def play(roller, label, sides, count, mode, out):
 
 
 def swap(label, out):
-    """ADV/DIS, for anything but dice. Returns what to say."""
-    if label in HATS:
-        out[label] = []
-        return "SHUFFLED"
+    """MODIFY, for anything but dice and codes: keep track of what has come out, or stop. Returns what to say, if ready() wouldn't."""
     if label in out:
         del out[label]
-        return "REPEATS ALLOWED"
-    if group(label) < 4 and label != "CODE":
+        return "" if label in HATS else "REPEATS ALLOWED"
+    if group(label) < 4 or label in HATS:
         out[label] = []
     return ""
+
+
+def prompt(label, sides, out):
+    """The bottom line while it waits for ROLL."""
+    if label in CASES:
+        return {"CODE": "UPPERCASE", "code": "lowercase", "Code": "Mixed case"}[label] + ": ROLL"
+    if label in HATS:
+        return "%d LEFT: ROLL" % (sides - len(out[label]) or sides) if label in out else "NEW DECK: ROLL" if label == "CARD" else "FULL HAT: ROLL"
+    return "NO REPEATS: ROLL" if label in out else "Press ROLL"
 
 
 def button(pin):
@@ -326,7 +336,7 @@ def plain(label):
 
 def group(label):
     """0 dice, 1 plain numbers, 2 dates and times, 3 words and letters, 4 cards and games. Only dice have totals and advantage."""
-    return 1 if plain(label) else 2 if label in [d[0] for d in DATES] else 3 if label in [d[0] for d in LETTERS] else 4 if label in [d[0] for d in GAMES] else 0
+    return 1 if plain(label) else 3 if label in CASES else 2 if label in [d[0] for d in DATES] else 3 if label in [d[0] for d in LETTERS] else 4 if label in [d[0] for d in GAMES] else 0
 
 
 def jump(k):
@@ -380,8 +390,8 @@ def spell(label, n):
         return RANKS[(n - 1) % 13] + " OF " + SUITS[(n - 1) // 13]
     if label == "8 BALL":
         return BALL[n - 1]
-    if label == "CODE":
-        return CHARS[n - 1]
+    if label in CASES:
+        return CASES[label][n - 1]
     return DAYS[n - 1] if label == "WEEKDAY" else MONTHS[n - 1] if label == "MONTH" else chr(64 + n) if label == "LETTER" else str(n)
 
 
@@ -394,8 +404,8 @@ def short(n):
 def title(label, count, mode):
     if plain(label) or label in ("8 BALL", PICK):
         return label if count == 1 else "%dx %s" % (count, label)
-    if label == "CODE":                                     # HOW MANY sets its length
-        return "CODE, %d LONG" % count
+    if label in CASES:                                      # HOW MANY sets its length
+        return "%s, %d LONG" % (label, count)
     if group(label):
         return label if count == 1 else "%d %sS" % (count, label)
     s = label if count == 1 else ("%d COINS" % count if label == "COIN" else "%d%s" % (count, label))
@@ -409,7 +419,7 @@ def result(label, sides, count, mode, dice):
     if label == "CARD" and count > 1:
         return name, " ".join(short(v) for v in dice)
     if group(label):
-        return name, ("" if label == "CODE" else ", ").join(spell(label, v) for v in dice)
+        return name, ("" if label in CASES else ", ").join(spell(label, v) for v in dice)
     if label == "COIN":                                     # 1 is heads
         heads = [s.count(1) for s in sets]
         best = max(heads) if mode < 2 else min(heads)
@@ -486,20 +496,21 @@ def setup(screen, roller, roll):
 def main():
     screen = Screen()
     power = Power(screen)
-    keys = [button(p) for p in (board.D3, board.D9, board.D8, board.D10)]           # ROLL, DICE, HOW MANY, ADV/DIS
+    keys = [button(p) for p in (board.D3, board.D9, board.D8, board.D10)]           # ROLL, DICE, HOW MANY, MODIFY
     roller = Roller(analogio.AnalogIn(board.A0), analogio.AnalogIn(board.A1), analogio.AnalogIn(board.A2))
     adjust = not keys[1].value
     power.on("RANDOM DICE", "Warming up...")
     if adjust:
         setup(screen, roller, keys[0])
-    k, count, mode, long, held = FIRST, 1, 0, [], None
-
+    k, count, mode, case, long, held = FIRST, 1, 0, "CODE", [], None
     out = {h: [] for h in HATS}
 
+    def chosen():
+        return (case, len(CASES[case])) if DICE[k][0] == "CODE" else DICE[k]
+
     def ready(note=""):
-        label = DICE[k][0]
-        note = note or ("NO REPEATS: ROLL" if label in out and label not in HATS else "Press ROLL")
-        return ends(title(label, count, mode), power.picture()), "LOW BATTERY" if power.low() else note
+        label, sides = chosen()
+        return ends(title(label, count, mode), power.picture()), "LOW BATTERY" if power.low() else note or prompt(label, sides, out)
 
     screen.show(*ready())
     was, touched, step = [key.value for key in keys], time.monotonic(), 0
@@ -510,12 +521,15 @@ def main():
         if any(hit):
             asleep, long, held = not power.five.value, [], None
             if hit[0]:
-                label, sides = DICE[k]
+                label, sides = chosen()
                 m = 0 if group(label) else mode
                 power.on(title(label, count, m), "Rolling...")
                 dice, why = play(roller, label, sides, count, m, out)
-                hat = label in out and not why              # near the end there may be fewer left than you asked for
-                long = [(why, "SEE THE GUIDE")] if why else screens(label, sides, len(dice) if hat else count, m, dice, sides - len(out[label]) if hat else None)
+                if why:
+                    long = [(why, "SEE THE GUIDE")]
+                else:                                       # near the end of a deck there may be fewer left than you asked for
+                    shown = len(dice) if label in out or label in HATS else count
+                    long = screens(label, sides, shown, m, dice, sides - len(out[label]) if label in out else None)
                 for one, two in long:
                     print(one, "|", two)
                 if not long[0][1] and power.low():
@@ -525,20 +539,27 @@ def main():
                 note = ""
                 if not asleep:                              # the press that wakes it changes nothing
                     if hit[1]:
-                        held = k, time.monotonic()
+                        held = 1, k, time.monotonic()
                         k = (k + 1) % len(DICE)
                     elif hit[2]:
+                        held = 2, k, time.monotonic()
                         count = count % MOST + 1
+                    elif DICE[k][0] == "CODE":
+                        case = {"CODE": "code", "code": "Code", "Code": "CODE"}[case]
                     elif group(DICE[k][0]):
                         note = swap(DICE[k][0], out)
                     else:
                         mode = (mode + 1) % 3
                 power.on(*ready(note))
             touched, step = time.monotonic(), 0
-        elif held and now[1]:
-            held = None                                     # DICE was let go
-        elif held and time.monotonic() - held[1] > HOLD:    # DICE held down: on to the next group
-            k, held = jump(held[0]), None
+        elif held and now[held[0]]:
+            held = None                                     # let go
+        elif held and time.monotonic() - held[2] > HOLD:    # DICE held down: on to the next group. HOW MANY: back to 1
+            if held[0] == 1:
+                k = jump(held[1])
+            else:
+                count = 1
+            held = None
             power.on(*ready())
             touched = time.monotonic()
         elif power.five.value:

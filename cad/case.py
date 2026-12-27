@@ -108,7 +108,7 @@ def lid():
     s -= cyl(*LED, Z_IN - 1, Z_TOP + 1, 5.0)
     for x, y in TRIM.values():
         s -= cyl(x, y, Z_IN - 1, Z_TOP + 1, 5.0)
-    s -= words("DICE", KEYS["dice"][0], 82.0, 3.4) + words("HOW MANY", KEYS["many"][0], 82.0, 3.4) + words("ADV/DIS", KEYS["adv"][0], 82.0, 3.4)
+    s -= words("DICE", KEYS["dice"][0], 82.0, 3.4) + words("HOW MANY", KEYS["many"][0], 82.0, 3.4) + words("MODIFY", KEYS["adv"][0], 82.0, 3.4)
     s -= words("ROLL", ROLL[0] + ROLL_DX, 82.0, 5.4)
     s -= words("OFF", 85.0, 67.6, 3.6) + words("ON", 97.0, 67.6, 3.6)
     s -= words("CONTRAST", 34.5, 6.6, 3.4) + words("POWER", 51.5, 10.8, 3.4) + words("NOISE B", 79.5, 13.8, 3.4) + words("NOISE A", 79.5, 38.6, 3.4)

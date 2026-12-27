@@ -3,7 +3,7 @@
   "use strict";
   const T = window.TRNG, $ = s => document.querySelector(s), box = $("#sim");
   if (!box) return;
-  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [], step: 0, touched: 0, t: 0, run: 0, out: {} };
+  const S = { on: false, five: false, busy: false, k: T.FIRST, count: 1, mode: 0, setup: false, long: [], step: 0, touched: 0, t: 0, run: 0, out: {}, case: "CODE" };
   const K = { noiseA: 0.030, noiseB: 0.030, turnA: 0.85, turnB: 0.85, volts12: 0, broken: "", battery: 3.95 };
   const now = () => performance.now() / 1000, wait = s => new Promise(r => setTimeout(r, s * 1000));
   const say = t => { $("#sim-say").textContent = t; };
@@ -20,9 +20,10 @@
   }
   const picture = () => String.fromCharCode(T.level(K.battery));
   const low = () => K.battery < T.LOW;
+  const chosen = () => T.DICE[S.k][0] === "CODE" ? [S.case, T.CASES[S.case].length] : T.DICE[S.k];
   function ready(note) {
-    const label = T.DICE[S.k][0];
-    return [T.ends(T.title(label, S.count, S.mode), picture()), low() ? "LOW BATTERY" : note || (S.out[label] && !T.HATS.includes(label) ? "NO REPEATS: ROLL" : "Press ROLL")];
+    const [label, sides] = chosen();
+    return [T.ends(T.title(label, S.count, S.mode), picture()), low() ? "LOW BATTERY" : note || T.prompt(label, sides, S.out)];
   }
   function power(on) { S.five = on; K.volts12 = on ? (K.broken === "v12" ? 4.6 : 12.1) : 0; box.classList.toggle("lit", on); if (!on) show(""); }
   async function wake(one, two) {
@@ -34,7 +35,7 @@
   }
   async function start(k = T.FIRST) {
     const run = ++S.run, hold = $("#sim-hold").checked;
-    Object.assign(S, { on: true, k, count: 1, mode: 0, long: [], step: 0, busy: true, setup: false, out: Object.fromEntries(T.HATS.map(h => [h, []])) });
+    Object.assign(S, { on: true, k, count: 1, mode: 0, long: [], step: 0, busy: true, setup: false, case: "CODE", out: Object.fromEntries(T.HATS.map(h => [h, []])) });
     box.classList.add("on");
     say("Switched on. The noise circuit warms up first.");
     if (!await wake("RANDOM DICE", "Warming up...")) return;
@@ -54,14 +55,14 @@
     const asleep = !S.five; let note = "";
     S.long = []; S.step = 0;
     if (which === 0) {
-      const [label, sides] = T.DICE[S.k], m = T.group(label) ? 0 : S.mode, run = S.run;
+      const [label, sides] = chosen(), m = T.group(label) ? 0 : S.mode, run = S.run;
       S.busy = true;
       if (!await wake(T.title(label, S.count, m), "Rolling...")) return;
       const [dice, why] = await T.play(roller, label, sides, S.count, m, S.out), left = S.out[label] && !why ? sides - S.out[label].length : null;
       await wait(0.35);
       if (run !== S.run) return;
-      S.long = why ? [[why, "SEE THE GUIDE"]] : T.screens(label, sides, left === null ? S.count : dice.length, m, dice, left);
-      const all = [...new Set(S.long.map(l => l[0].trim()))], one = label === T.PICK ? label + ": " + S.long.map((l, i) => dice.slice(i * T.LOTTO[0], (i + 1) * T.LOTTO[0]).join(" ")).join("; ") : label === "CARD" ? dice.map(d => T.spell(label, d)).join(", ") + ", " + left + " left" : all.length > 1 ? S.long.map(l => l.join(" ")).join("; ") : all[0], two = all.length > 1 || label === T.PICK || label === "CARD" ? "" : S.long.map(l => l[1]).join("");
+      S.long = why ? [[why, "SEE THE GUIDE"]] : T.screens(label, sides, left === null && !T.HATS.includes(label) ? S.count : dice.length, m, dice, left);
+      const all = [...new Set(S.long.map(l => l[0].trim()))], one = label === T.PICK ? label + ": " + S.long.map((l, i) => dice.slice(i * T.LOTTO[0], (i + 1) * T.LOTTO[0]).join(" ")).join("; ") : label === "CARD" ? dice.map(d => T.spell(label, d)).join(", ") + (left === null ? "" : ", " + left + " left") : all.length > 1 ? S.long.map(l => l.join(" ")).join("; ") : all[0], two = all.length > 1 || label === T.PICK || label === "CARD" ? "" : S.long.map(l => l[1]).join("");
       if (!S.long[0][1] && low()) S.long = [[S.long[0][0], "LOW BATTERY"]];
       show(...S.long[0]);
       S.busy = false; S.touched = now();
@@ -75,8 +76,9 @@
       else if (which === 2) S.count = S.count % T.MOST + 1;
       else if (!T.group(T.DICE[S.k][0])) S.mode = (S.mode + 1) % 3;
       else {
-        const label = T.DICE[S.k][0]; note = T.swap(label, S.out);
-        say(note === "SHUFFLED" ? "Everything is back in, ready to draw again." : note ? "Repeats are allowed again." : S.out[label] ? "No repeats: nothing comes up twice until everything has." : "That button does nothing for " + label + ".");
+        const label = T.DICE[S.k][0], hat = T.HATS.includes(label);
+        if (label === "CODE") S.case = { CODE: "code", code: "Code", Code: "CODE" }[S.case]; else note = T.swap(label, S.out);
+        say(label === "CODE" ? { CODE: "Capital letters and digits.", code: "Small letters and digits.", Code: "Capitals, small letters and digits." }[S.case] : hat ? (S.out[label] ? "One " + (label === "CARD" ? "deck" : "hat") + ": it runs down until everything has come out." : "Everything goes back in before each roll.") : note ? "Repeats are allowed again." : S.out[label] ? "No repeats: nothing comes up twice until everything has." : "That button does nothing for " + label + ".");
       }
     } else say("That press woke it up. It changes nothing else.");
     S.busy = true; await wake(...ready(note)); S.busy = false;
@@ -96,7 +98,7 @@
   /* how often each side has come up */
   let kept = { label: "", n: 0, c: [] };
   function tally(label, sides, dice) {
-    if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 52 ? sides : label === "TIME" ? 24 : 20).fill(0) };
+    if (kept.label !== label) kept = { label, n: 0, c: Array(sides <= 62 ? sides : label === "TIME" ? 24 : 20).fill(0) };
     dice.forEach(d => { kept.c[Math.floor((d - 1) * kept.c.length / sides)]++; kept.n++; });
     const top = Math.max(...kept.c, 1), fair = kept.n / kept.c.length, el = $("#sim-tally");
     const n = kept.c.length, dates = label.startsWith("DATE"), few = n < sides, every = label === "TIME" ? 6 : label === "CARD" ? 13 : 5;
@@ -111,12 +113,13 @@
   let timer, held = false;
   box.querySelectorAll("[data-key]").forEach(b => {
     b.addEventListener("click", () => { if (held) { held = false; return; } press(+b.dataset.key); });
-    if (b.dataset.key !== "1") return;                    // holding DICE jumps to the next group
+    if (b.dataset.key !== "1" && b.dataset.key !== "2") return;       // holding DICE jumps to the next group, and HOW MANY goes back to 1
     b.addEventListener("pointerdown", () => { held = false; clearTimeout(timer); timer = setTimeout(async () => {
       held = true;
       if (!S.on || S.busy || S.setup || !S.five) return;
-      S.k = T.jump(S.k); S.long = []; S.step = 0; S.touched = now(); show(...ready());
-      say("Jumped to " + ["dice", "plain numbers", "dates and times", "words and letters", "cards and games"][T.group(T.DICE[S.k][0])] + ".");
+      const many = b.dataset.key === "2"; if (many) S.count = 1; else S.k = T.jump(S.k);
+      S.long = []; S.step = 0; S.touched = now(); show(...ready());
+      say(many ? "Back to 1." : "Jumped to " + ["dice", "plain numbers", "dates and times", "words and letters", "cards and games"][T.group(T.DICE[S.k][0])] + ".");
     }, T.HOLD * 1000); });
     for (const e of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(e, () => { clearTimeout(timer); if (e !== "pointerup") held = false; });
     b.addEventListener("contextmenu", e => e.preventDefault());
@@ -133,7 +136,7 @@
   });
   $("#sim-many").addEventListener("click", async () => {
     if (!S.on || S.busy || S.setup) { say(S.on ? "Finish what it's doing first." : "It's switched off. Use the ON/OFF switch first."); return; }
-    const [label, sides] = T.DICE[S.k]; S.busy = true;
+    const [label, sides] = chosen(); S.busy = true;
     for (let n = 0; n < 500;) { const [d, why] = await T.play(roller, label, sides, 10, 0, S.out[label] ? { [label]: [] } : {}); if (why) { S.busy = false; press(0); return; } tally(label, sides, d.slice(0, 500 - n)); n += d.length; }
     S.busy = false; S.touched = now(); say("500 more results added to the chart.");
   });
