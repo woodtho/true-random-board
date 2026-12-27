@@ -1,0 +1,246 @@
+r"""The 3D-printed case for the true random number board: base, lid, four button keys and a switch slider.
+
+Run:  python case.py          (needs build123d)      Writes out/*.stl and checks the fit against the board's parts.
+
+mm. x runs left to right and y from the back edge to the front, as on the board; z = 0 is the board's top face.
+"""
+import sys
+from pathlib import Path
+
+from build123d import (Align, Axis, Box, Cone, Cylinder, FontStyle, Part, Pos, Rectangle, RectangleRounded, Rot, Text, chamfer, export_stl,
+                       extrude, fillet, loft, Plane)
+
+OUT = Path(__file__).resolve().parent / "out"
+# --- the board (pcb/make_board.py) --------------------------------------------------------------------------------
+W = 100.0
+HOLES = [(3.5, 3.5), (96.5, 3.5), (3.5, 96.5), (96.5, 96.5)]
+LCD = (41.2, 65.9)                      # middle of the screen
+LCD_TOP = 21.5                          # its front face: 11 mm socket + 10.5 mm (maker's drawing; 14.0 mm is the most the whole screen can be)
+USB = (25.5, 13.7)                      # y and z of the XIAO's USB-C socket, at the left edge
+KEYS = {"dice": (17.0, 93.3), "many": (37.0, 93.3), "adv": (57.0, 93.3)}      # TL1105: plunger 3.5 mm across, 9.5 mm tall
+ROLL = (84.0, 92.6)                     # B3F-4055: plunger 3.8 mm square, 7.3 mm tall
+SWITCH = (91.0, 74.0)                   # EG1218: knob 2 x 2 mm, its top at 7.4 mm, slides 2.5 mm
+LED = (51.5, 4.0)
+TRIM = {"RV3": (18.4, 6.6), "RV2": (67.5, 13.8), "RV1": (67.5, 38.6)}         # the trimmers' screws
+# --- the case ---------------------------------------------------------------------------------------------------------
+GAP, WALL, FLOOR, TOP = 0.8, 2.4, 2.4, 2.4
+UNDER = 5.0                             # room under the board for cut legs
+Z_IN = LCD_TOP + 1.1                    # inside of the lid
+Z_TOP = Z_IN + TOP
+Z_BOT = -1.6 - UNDER - FLOOR
+INSERT = (4.1, 6.0)                     # heat-set M3 insert: hole across, deep
+FIT = 1.1                               # this printer's holes come out about 0.6 mm small, so moving parts get 1.1 mm
+C, M = Align.CENTER, Align.MIN
+A, B_ = -GAP, W + GAP                   # inside faces
+
+
+def box(x0, x1, y0, y1, z0, z1, r=0.0):
+    s = Pos((x0 + x1) / 2, (y0 + y1) / 2, z0) * extrude(RectangleRounded(x1 - x0, y1 - y0, r) if r else Rectangle(x1 - x0, y1 - y0), z1 - z0)
+    return s
+
+
+def cyl(x, y, z0, z1, d):
+    return Pos(x, y, z0) * Cylinder(d / 2, z1 - z0, align=(C, C, M))
+
+
+def cone(x, y, z0, z1, d0, d1):
+    return Pos(x, y, z0) * Cone(d0 / 2, d1 / 2, z1 - z0, align=(C, C, M))
+
+
+def words(s, x, y, size, z=Z_TOP, deep=0.6):
+    # y runs towards the reader on the board, so text is turned over to read the right way
+    return Pos(x, y, z - deep) * extrude(Text(s, font_size=size, font="Arial", font_style=FontStyle.BOLD, align=(C, C)).mirror(Plane.XZ), deep + 0.1)
+
+
+def base():
+    s = box(A - WALL, B_ + WALL, A - WALL, B_ + WALL, Z_BOT, 0, 6.2)
+    s = chamfer(s.faces().sort_by(Axis.Z)[0].edges(), 0.8)
+    s -= box(A, B_, A, B_, Z_BOT + FLOOR, 1, 3.8)
+    lip = box(A - 1.0, B_ + 1.0, A - 1.0, B_ + 1.0, -1, 2.4, 4.8) - box(A, B_, A, B_, -2, 3, 3.8)       # the lid drops over this
+    for x, y in HOLES:
+        lip -= box(x - 7.6, x + 7.6, y - 7.6, y + 7.6, 0, 3)
+    s += lip
+    for x, y in HOLES:
+        s += cyl(x, y, Z_BOT + 0.1, -1.6, 8.0)
+        s -= cyl(x, y, Z_BOT - 1, 1, 3.8)                                     # M3 x 10 from underneath
+        s -= cyl(x, y, Z_BOT - 1, -5.4, 7.0)
+    for i in range(5):                                                        # air, and a way for a swelling battery to show itself
+        s -= box(35 + i * 6, 38 + i * 6, 58, 80, Z_BOT - 1, Z_BOT + FLOOR + 1, 1.4)
+    return s
+
+
+KEY_D, KEY_HOLE = 11.0, 11.0 + FIT
+ROLL_W, ROLL_H, ROLL_DX = 15.0, 12.5, -1.0
+FRONT = 100.5
+
+
+def key_flange(y):
+    return min(14.4, 2 * (FRONT - y))
+
+
+def lid():
+    s = box(A - WALL, B_ + WALL, A - WALL, B_ + WALL, 0, Z_TOP, 6.2)
+    s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 1.0)
+    s -= box(A, B_, A, B_, -1, Z_IN, 3.8)
+    s -= box(A - 1.3, B_ + 1.3, A - 1.3, B_ + 1.3, -1, 2.8, 5.1)              # room for the base's lip
+    for x, y in HOLES:
+        s += (box(x - 7.6, x + 7.6, y - 7.6, y + 7.6, 0, 3) & (box(A - WALL, B_ + WALL, A - WALL, B_ + WALL, 0, 3, 6.2) - box(A, B_, A, B_, -1, 4, 3.8)))
+        s += cyl(x, y, 0, Z_IN + 0.1, 8.0)
+        sx, sy = (-1 if x < 50 else 1), (-1 if y < 50 else 1)                 # web the pillar into its corner
+        s += box(*sorted((x, x + sx * 4.5)), *sorted((y, y + sy * 4.5)), 0, Z_IN + 0.1) & box(A - 1, B_ + 1, A - 1, B_ + 1, -1, Z_TOP, 4.8)
+        s -= cyl(x, y, -0.1, INSERT[1], INSERT[0])
+        s -= cone(x, y, -0.1, 0.5, INSERT[0] + 1.0, INSERT[0])
+    # the screen, with sloped edges
+    x, y = LCD
+    s -= box(x - 33, x + 33, y - 9, y + 9, Z_IN - 1, Z_TOP + 1, 0.6)
+    s -= loft([Pos(x, y, Z_IN + 0.9) * Rectangle(66, 18), Pos(x, y, Z_TOP + 0.01) * Rectangle(69, 21)])
+    # USB-C plug
+    y, z = USB
+    s -= Pos(A - WALL / 2, y, z) * Rot(0, 90, 0) * extrude(RectangleRounded(9.0, 14.6, 2.6), 3, both=True)
+    # keys and slider
+    for kx, ky in KEYS.values():
+        s -= cyl(kx, ky, Z_IN - 1, Z_TOP + 1, KEY_HOLE)
+    kx, ky = ROLL[0] + ROLL_DX, ROLL[1]
+    s -= box(kx - (ROLL_W + FIT) / 2, kx + (ROLL_W + FIT) / 2, ky - (ROLL_H + FIT) / 2, ky + (ROLL_H + FIT) / 2, Z_IN - 1, Z_TOP + 1, 3.5)
+    x, y = SWITCH
+    s -= box(x - (6 + 2.5 + FIT) / 2, x + (6 + 2.5 + FIT) / 2, y - (5 + FIT) / 2, y + (5 + FIT) / 2, Z_IN - 1, Z_TOP + 1, 1.0)
+    # little holes: the light, and a screwdriver to each trimmer
+    s -= cyl(*LED, Z_IN - 1, Z_TOP + 1, 5.0)
+    for x, y in TRIM.values():
+        s -= cyl(x, y, Z_IN - 1, Z_TOP + 1, 5.0)
+    s -= words("DICE", KEYS["dice"][0], 82.0, 3.4) + words("HOW MANY", KEYS["many"][0], 82.0, 3.4) + words("ADV/DIS", KEYS["adv"][0], 82.0, 3.4)
+    s -= words("ROLL", ROLL[0] + ROLL_DX, 82.0, 5.4)
+    s -= words("OFF", 85.0, 67.6, 3.6) + words("ON", 97.0, 67.6, 3.6)
+    s -= words("CONTRAST", 34.5, 6.6, 3.4) + words("POWER", 51.5, 10.8, 3.4) + words("NOISE B", 79.5, 13.8, 3.4) + words("NOISE A", 79.5, 38.6, 3.4)
+    s -= words("TRUE RANDOM", 36, 34, 6.0)
+    return s
+
+
+def key(kind, x, y):
+    """Sits on the switch's own plunger; the collar keeps it in. Printed face down."""
+    if kind == "roll":
+        face, up, pocket = 1.8, 7.3, 3.8
+        cx = x + ROLL_DX
+        s = box(cx - ROLL_W / 2, cx + ROLL_W / 2, y - ROLL_H / 2, y + ROLL_H / 2, Z_IN - 0.4 - 1.8, Z_TOP + face, 3.0)
+        s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 0.6)
+        collar = Pos(cx, y, 0) * loft([Pos(0, 0, Z_IN - 0.4 - 3.6) * RectangleRounded(ROLL_W, ROLL_H, 3.0), Pos(0, 0, Z_IN - 0.4 - 1.6) * RectangleRounded(ROLL_W + 3.6, ROLL_H + 3.4, 3.4)])
+        collar += box(cx - ROLL_W / 2 - 1.8, cx + ROLL_W / 2 + 1.8, y - ROLL_H / 2 - 1.7, y + ROLL_H / 2 + 1.7, Z_IN - 0.4 - 1.6, Z_IN - 0.4, 3.4)
+        s += collar
+        s += cyl(x, y, up - 1.4, Z_IN - 0.6, 9.0)
+        s -= box(x - (pocket + 1.0) / 2, x + (pocket + 1.0) / 2, y - (pocket + 1.0) / 2, y + (pocket + 1.0) / 2, 0, up + 0.1)
+    else:
+        face, up, pocket = 1.4, 9.5, 3.5
+        f = key_flange(y)
+        s = cyl(x, y, Z_IN - 0.4 - 1.8, Z_TOP + face, KEY_D)
+        s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 0.6)
+        s += cyl(x, y, Z_IN - 0.4 - 1.6, Z_IN - 0.4, f) + cone(x, y, Z_IN - 0.4 - 1.6 - (f - 7.6) / 2, Z_IN - 0.4 - 1.6, 7.6, f)
+        s += cyl(x, y, up - 1.4, Z_IN - 0.6, 7.6)
+        s -= cyl(x, y, 0, up + 0.1, pocket + 1.1)
+    return s
+
+
+def slider(on=True):
+    x, y = SWITCH[0] + (1.25 if on else -1.25), SWITCH[1]
+    s = box(x - 3, x + 3, y - 2.5, y + 2.5, 5.7, Z_TOP + 1.4, 0.8)
+    s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 0.5)
+    s += box(x - 6.6, x + 6.6, y - 5.5, y + 5.5, Z_IN - 0.4 - 1.8, Z_IN - 0.4, 1.0)
+    s -= box(x - 1.45, x + 1.45, y - 1.45, y + 1.45, 5, 7.6)                    # over the switch's knob
+    return s
+
+
+def board_parts():
+    """Everything on the board as simple blocks, a little generous. Used only for the fit check and the pictures."""
+    p = {"board": box(0, W, 0, W, -1.6, 0, 3), "legs": box(3, 97, 9, 91, -4.2, -1.6)}
+    p["screen circuit board"] = box(1.2, 81.2, 47.9, 83.9, 8.1, 12.6)
+    p["screen"] = box(5.6, 76.8, 53.3, 78.5, 12.6, LCD_TOP)
+    p["battery"] = box(22, 72.8, 52.2, 86.4, 0, 6.5)
+    p["XIAO"] = box(1.3, 22.3, 16.6, 34.4, 0, 13.6)
+    p["USB socket"] = box(-0.2, 7.2, 21, 30, 12.1, 15.3)
+    p["converter"] = box(25.3, 37.1, 2.4, 8.9, 0, 10.6)
+    p["trimmers"] = box(10.2, 19.8, 3, 7.8, 0, 11.6) + box(59.3, 68.9, 10, 15, 0, 11.6) + box(59.3, 68.9, 35, 39.9, 0, 11.6)
+    p["tall capacitors"] = box(22.8, 57.6, 6.7, 47.4, 0, 12.5) + box(69.4, 77.2, 3.2, 14.8, 0, 12.5) + box(69.4, 77.2, 35.4, 46.9, 0, 12.5)
+    p["noise parts"] = box(58, 97, 8, 42, 0, 9)
+    p["battery plug and fuse"] = box(86.5, 94.4, 49.5, 56, 0, 10.5) + box(86.8, 95, 65.2, 69, 0, 9.6)
+    p["slide switch"] = box(85.2, 96.8, 72, 76, 0, 5.4)
+    p["roll switch"] = box(78, 90, 86.6, 98.6, 0, 4.3)
+    p["small switches"] = Part() + [box(x - 3.2, x + 3.2, y - 3.2, y + 3.2, 0, 3.8) for x, y in KEYS.values()]
+    p["screen posts"] = Part() + [cyl(x, 81.4, 0, 15.5, 5.4) for x in (3.7, 78.7)]
+    return p
+
+
+def build():
+    parts = {"case-base": base(), "case-lid": lid(), "slider": slider(), "key-roll": key("roll", *ROLL)}
+    for n, p in KEYS.items():
+        parts[f"key-{n}"] = key("small", *p)
+    return parts
+
+
+def vol(a, b):
+    r = a & b
+    return 0 if r is None else (r.volume if hasattr(r, "volume") else sum(q.volume for q in r))
+
+
+def check(P):
+    bad = []
+    brd = board_parts()
+    for n, p in P.items():
+        k = len(p.solids())
+        if k != 1:
+            bad.append(f"{n} is in {k} pieces")
+        for m, q in brd.items():
+            v = vol(p, q)
+            if v > 0.05:
+                bad.append(f"{n} runs into the {m}: {v:.1f} mm3")
+    names = list(P)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            v = vol(P[a], P[b])
+            if v > 0.05:
+                bad.append(f"{a} runs into {b}: {v:.1f} mm3")
+    # keys still clear everything when pressed, and at the switch's other end
+    for n in ("key-roll", "key-dice", "key-many", "key-adv"):
+        for z in (-0.8, 0.35):
+            q = Pos(0, 0, z) * P[n]
+            for m in ("case-lid", "screen circuit board", "screen", "screen posts", "battery"):
+                v = vol(q, P.get(m) or brd[m])
+                if v > 0.05:
+                    bad.append(f"{n} moved {z} mm hits the {m}")
+    off = slider(False)
+    if vol(off, P["case-lid"]) > 0.05 or vol(off, brd["screen"]) > 0.05 or vol(off, brd["screen circuit board"]) > 0.05:
+        bad.append("the slider can't reach OFF")
+    # is this check awake? a lid 3 mm too low, and a key one row out, must both be caught
+    if vol(Pos(0, 0, -3) * P["case-lid"], brd["screen"]) < 1 or vol(Pos(0, -8, 0) * P["key-roll"], P["case-lid"]) < 1:
+        bad.append("the fit check itself isn't working")
+    # openings: a plug, the screen and a screwdriver must get through
+    y, z = USB
+    if vol(Pos(-5, y, z) * Box(12, 12.4, 6.6), P["case-lid"]) > 0.01:
+        bad.append("a USB-C plug doesn't fit the opening")
+    for x, y in TRIM.values():
+        if vol(cyl(x, y, 12, 40, 3.5), P["case-lid"]) > 0.01:
+            bad.append("no way in to a trimmer")
+    return bad
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    P = build()
+    for n, p in P.items():
+        b = p.bounding_box()
+        print(f"{n:10} {b.size.X:6.1f} x {b.size.Y:6.1f} x {b.size.Z:5.1f} mm  {p.volume / 1000 * 1.24:5.0f} g solid")
+    bad = check(P)
+    print("fit check:", "no clashes" if not bad else "")
+    print(*bad, sep="\n")
+    down = Rot(180, 0, 0)
+    flip = Plane.XZ                                                          # board y runs forwards; mirror into a right-handed print
+    for n, p in P.items():
+        q = p.mirror(flip)
+        q = q if n == "case-base" else down * q
+        b = q.bounding_box()
+        q = Pos(-b.center().X, -b.center().Y, -b.min.Z) * q
+        export_stl(q, str(OUT / f"{n}.stl"), tolerance=0.02, angular_tolerance=0.2)
+    # a quick test print: the lid's front right corner, with the ROLL hole and one screw post
+    q = down * Part((P["case-lid"] & box(69, 110, 78, 110, 8, 40)).solids()[0].wrapped).mirror(flip)
+    b = q.bounding_box()
+    export_stl(Pos(-b.center().X, -b.center().Y, -b.min.Z) * q, str(OUT / "fit-test.stl"), tolerance=0.02, angular_tolerance=0.2)
+    if bad:
+        sys.exit(1)

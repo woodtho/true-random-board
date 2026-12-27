@@ -1,0 +1,58 @@
+"""Checks that the web simulation gives the same answers as the board's own software. Needs Node.js. Run: python test_sim.py"""
+import collections
+import importlib.util
+import json
+import random
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+for m in ("analogio", "board", "digitalio"):
+    sys.modules[m] = types.ModuleType(m)
+spec = importlib.util.spec_from_file_location("trng_code", HERE.parent / "software" / "code.py")
+C = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(C)
+R = random.Random(3)
+cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED], "result": [], "fault": [], "pages": [], "level": []}
+for label, n in C.DICE:
+    for c in range(1, C.MOST + 1):
+        for m in ((0,) if C.plain(label) else (0, 1, 2)):
+            for _ in range(4):
+                d = [R.randint(1, n) for _ in range(c * (2 if m else 1))]
+                one, two = C.result(label, n, c, m, d)
+                cases["result"].append([[label, n, c, m, d], [one, two]])
+                cases["pages"].append([two, C.pages(two)])
+for _ in range(120):
+    s, k = R.choice([0.01, .05, .07, .2, .3, .55, .7, 1.5]), R.choice([0, 0, .3, .7, 1])
+    a = [max(0, min(65535, int((1.58 + R.gauss(0, s)) * C.VOLT))) for _ in range(512)]
+    b = [max(0, min(65535, int((1.58 + k * (a[i] / C.VOLT - 1.58) + R.gauss(0, .25 * (1.05 - k))) * C.VOLT))) for i in range(512)]
+    v = R.choice([12.0, 12.0, 12.0, 11.2, 4.6, 16.0])
+    cases["fault"].append([a, b, v, C.fault(a, b, v)])
+for i in range(300, 440):
+    v = i / 100 + 0.003
+    cases["level"].append([v, max(0, min(4, int((v - C.LOW) / (C.FULL - C.LOW) * 4 + 0.5)))])
+js = r"""
+const T=require(process.argv[1]), c=JSON.parse(require('fs').readFileSync(0,'utf8')), eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b); let bad=[];
+if(!eq(T.DICE,c.dice)) bad.push('dice list'); if(!eq([T.FIRST,T.MOST,T.SLEEP,T.WARM,T.LOW,T.FULL,T.QUIET,T.LOUD,T.CLIPPED],c.consts)) bad.push('limits');
+for(const [a,w] of c.result) if(!eq(T.result(...a),w)) bad.push(['result',a,T.result(...a),w]);
+for(const [a,w] of c.pages) if(!eq(T.pages(a),w)) bad.push(['pages',a,w]);
+for(const [a,b,v,w] of c.fault){const g=T.fault(a,b,v); if(g!==w) bad.push(['fault',v,g,w]);}
+for(const [v,w] of c.level) if(T.level(v)!==w) bad.push(['level',v,T.level(v),w]);
+(async()=>{ const base={noiseA:.03,noiseB:.03,turnA:.88,turnB:.88,volts12:12,broken:''}, say={};
+ for(const [n,ch] of Object.entries({good:{},q1:{broken:'q1'},hum:{broken:'hum'},copy:{broken:'copy'},no12:{volts12:0.4},quiet:{turnB:0,noiseB:.012},loud:{turnA:1,noiseA:.05}})){
+  const k={...base,...ch}, r=new T.Roller(()=>T.gather(k),()=>k.volts12); say[n]=(await r.roll(6,1))[1]; }
+ const r=new T.Roller(()=>T.gather(base),()=>12), t=Array(20).fill(0); for(let i=0;i<600;i++) for(const v of (await r.roll(20,10))[0]) t[v-1]++;
+ console.log(JSON.stringify({bad:bad.slice(0,5),n:bad.length,say,t})); })();"""
+r = subprocess.run(["node", "-e", js, str(HERE / "sim-core.js")], input=json.dumps(cases), capture_output=True, text=True)
+if r.returncode:
+    sys.exit(r.stderr)
+o = json.loads(r.stdout)
+print(f"compared with code.py: {len(cases['result'])} rolls, {len(cases['pages'])} lists, {len(cases['fault'])} noise checks {dict(collections.Counter(str(f[3])[:9] for f in cases['fault']))}, {len(cases['level'])} battery levels: {o['n']} differences")
+print("simulated faults:", o["say"])
+chi = sum((x - 300) ** 2 / 300 for x in o["t"])
+print(f"6000 simulated D20: chi-squared {chi:.1f} (under 43.8 is normal)")
+assert not o["n"], o["bad"]
+assert o["say"] == {"good": None, "q1": "A TOO QUIET", "hum": "A IS HUMMING", "copy": "A COPIES B", "no12": "12V IS 0.4V", "quiet": "B TOO QUIET", "loud": "A TOO LOUD"}
+assert chi < 43.8

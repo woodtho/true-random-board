@@ -1,0 +1,17 @@
+# Only what's listed here goes on GitHub. Orders, notes and scratch files stay private.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/SHOPPING.md
+!/shopping_pdf.py
+!/cad/
+!/docs/
+!/guide/
+!/pcb/
+!/software/
+__pycache__/
+*.kicad_prl
+fp-info-cache
+*.step
+*.gcode

@@ -1,0 +1,35 @@
+<div id="sim">
+ <div class="sim-grid">
+  <div>
+   <div class="seg" role="group" aria-label="Which view"><button type="button" data-view="board" aria-pressed="true">The board</button><button type="button" data-view="case" aria-pressed="false">In its case</button></div>
+   <div class="stage" data-show="board">
+    <img class="v-board" src="img/sim-board.jpg" width="1000" height="1000" alt="The finished board from above">
+    <img class="v-case" src="img/sim-case.jpg" width="1000" height="1000" alt="The board in its printed case, from above">
+    <div class="face">
+     <div class="lcd" role="img" aria-label="Screen: off"><p><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></p><p><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></p></div>
+     <span class="led" aria-hidden="true"></span>
+     <button type="button" class="hot k1" data-key="1" aria-label="DICE button"></button>
+     <button type="button" class="hot k2" data-key="2" aria-label="HOW MANY button"></button>
+     <button type="button" class="hot k3" data-key="3" aria-label="ADV/DIS button"></button>
+     <button type="button" class="hot k0" data-key="0" aria-label="ROLL button"></button>
+     <button type="button" class="hot sw" id="sim-power" role="switch" aria-checked="false" aria-label="ON/OFF switch"><span></span></button>
+    </div>
+   </div>
+   <p id="sim-say" role="status">Switched off. Use the ON/OFF switch to start: it's on the right, above ROLL.</p>
+   <div class="big"><button type="button" onclick="document.getElementById('sim-power').click()">ON / OFF</button><button type="button" data-key="1">DICE</button><button type="button" data-key="2">HOW MANY</button><button type="button" data-key="3">ADV/DIS</button><button type="button" class="roll" data-key="0">ROLL</button></div>
+  </div>
+  <div class="sim-side">
+   <h4>The noise</h4>
+   <canvas id="sim-scope" width="640" height="260" role="img" aria-label="Two live traces of the noise from sources A and B"></canvas>
+   <label>NOISE A trimmer <input type="range" id="sim-a" min="0" max="100" value="85"></label>
+   <label>NOISE B trimmer <input type="range" id="sim-b" min="0" max="100" value="85"></label>
+   <label>CONTRAST trimmer <input type="range" id="sim-c" min="0" max="100" value="100"></label>
+   <label class="row"><input type="checkbox" id="sim-hold"> Hold DICE while switching on (sets up the trimmers)</label>
+   <label>Break something <select id="sim-broken"><option value="">Nothing: it all works</option><option value="q1">Transistor Q1 is dead</option><option value="hum">Mains hum gets in</option><option value="copy">Both sources pick up the same noise</option><option value="v12">The 12 V converter fails</option><option value="low">The battery is nearly flat</option></select></label>
+  </div>
+ </div>
+ <div class="sim-grid two">
+  <div><h4>Inside the last roll</h4><ol id="sim-inside"></ol></div>
+  <div><h4>Is it fair?</h4><div id="sim-tally"></div><p id="sim-tally-t" class="note">Roll a few times to fill this in.</p><button type="button" class="plain" id="sim-many">Add 500 rolls</button></div>
+ </div>
+</div>

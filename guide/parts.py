@@ -1,0 +1,166 @@
+"""The guide's words. build_guide.py turns this into the web page and the PDF."""
+from helpers import HERE, REPO, SITE, attempt, bands, do, note, photo, place, table
+
+PARTS = []
+R = lambda *n: [f"R{i}" for i in n]
+
+
+def part(key, title, body, group=None):
+    PARTS.append((key, title, body, group))
+
+
+part("try", "Try the board", f"""<p class="lede">This is a working copy of the finished board. Switch it on, pick your dice and press ROLL.</p>
+<div class="web">{(HERE / "sim.html").read_text(encoding="utf-8")}</div>
+<p class="print"><b>On paper you can't press the buttons.</b> The working simulation is at {SITE}#try</p>
+{note("What's real and what isn't", "The menus, the checks, the messages and the way numbers are picked are the board's own software, translated for a web page and compared with the original. The <b>noise is simulated</b>: your browser's random numbers stand in for the two transistors, and how loud they are is a guess.")}
+<h3>Things to try</h3><ul><li>Press <b>DICE</b> until it says D20, press <b>ADV/DIS</b> once, then <b>ROLL</b>.</li><li>Set <b>HOW MANY</b> to 8 with a D6, for a fireball.</li>
+<li>Choose <b>Break something</b>, then ROLL. The board refuses to give a number it can't trust.</li><li>Leave it alone for a minute, and it goes to sleep.</li></ul>""", "Start here")
+
+part("start", "Before you start", f"""<p class="lede">You'll build a battery-powered box that rolls dice and picks numbers using real electrical noise, not a computer's pretend randomness.</p>
+{photo("case-exploded", "Exploded view: the lid with its keys, the finished circuit board, and the base", "The whole thing: a printed lid with its keys and slider, the circuit board, and a printed base. Four screws hold it together.")}
+<h3>What the work is</h3><ul><li>Soldering about 60 parts. All have legs that go through holes, so it suits a beginner who takes their time.</li><li>A few checks with a multimeter.</li><li>Copying two files onto a small computer called a XIAO. No programming.</li><li>Printing seven small case parts.</li></ul>
+{note("This design hasn't been built yet", "The circuit, the board, the software and the case have all been checked by computer, but nobody has built one yet. The meter checks in this guide are there to catch surprises, so please don't skip them.", "warn")}
+<h3>Safety</h3><ul><li><b>The soldering iron</b> is about 350 °C. Use its stand, work in fresh air, and wash your hands afterwards.</li><li><b>Glasses on</b> when you cut legs. The ends fly.</li>
+<li><b>The battery</b> can start a fire if it's shorted, pierced, bent or connected backwards. It goes in last, after its own check. Never use a puffy one, and don't leave it charging unattended.</li></ul>
+<h3>Which way round</h3><p>In this guide, the <b>back</b> of the board is the edge with the green light, and the <b>front</b> is the edge with the buttons. All pictures show the board from above, front edge at the bottom.</p>""")
+
+part("words", "Words used here", """<dl><dt>Leg</dt><dd>The bare wire on a part. It goes through a hole in the board.</dd><dt>Pin 1, the square hole</dt><dd>Parts that must go one way round have one <b>square</b> metal pad on the board. That's where pin 1 goes.</dd>
+<dt>Socket</dt><dd>A holder you solder to the board, so the part itself can be pulled out again.</dd><dt>Trimmer</dt><dd>A small blue box with a brass screw. Turning the screw changes a setting.</dd><dt>GND</dt><dd>Ground: the minus side that everything shares.</dd>
+<dt>R5, C2, U3 …</dt><dd>Each part's name, printed next to its place. R = resistor, C = capacitor, D = diode, Q = transistor, U = chip or module, J = plug, SW = switch.</dd></dl>""")
+
+part("tools", "Tools and parts", f"""<h3>Tools</h3><ul><li>Soldering iron with a small tip, and thin solder</li><li>Multimeter</li><li>Small side cutters and tweezers</li><li>Small flat screwdriver, about 2.5 mm, for the trimmers</li><li>Hex key or screwdriver for the M3 screws</li>
+<li>A computer, and a USB-C cable that carries <b>data</b></li><li>A 3D printer, or someone who has one, for the case</li></ul>
+<h3>Parts</h3><p>Every part, how many, and where to buy it in Canada: <a href="shopping-list.pdf">the shopping list (PDF)</a>. For the case, add <b>four M3 heat-set inserts</b> (for a 4.1 mm hole, up to 6 mm long) and <b>four M3 × 10 screws</b>.</p>
+{note("The 12 V converter", "The list says Murata NME0512SC. A <b>RECOM RO-0512S</b> has the same pins and size and works just as well. Whichever you buy, its pins must be in the order −Vin, +Vin, −Vout, +Vout.")}
+<h3>Tell the resistors apart</h3><p>Kits marked 1% usually have five colour bands. If you're not sure, measure: set the meter to Ω and touch the two legs.</p>
+{table(("Value", "How many", "Where", "Five bands (1%)", "Four bands (5%)"), [
+    ("47 Ω", "1", "R5", bands("yellow", "violet", "black", "gold", "brown"), bands("yellow", "violet", "black", "gold")),
+    ("100 Ω", "1", "R31", bands("brown", "black", "black", "black", "brown"), bands("brown", "black", "brown", "gold")),
+    ("470 Ω", "4", "R16 R17 R26 R27", bands("yellow", "violet", "black", "black", "brown"), bands("yellow", "violet", "brown", "gold")),
+    ("1 kΩ", "2", "R1 R2", bands("brown", "black", "black", "brown", "brown"), bands("brown", "black", "red", "gold")),
+    ("4.7 kΩ", "1", "R10", bands("yellow", "violet", "black", "brown", "brown"), bands("yellow", "violet", "red", "gold")),
+    ("10 kΩ", "8", "R6 R7 R11 R13 R15 R21 R23 R25", bands("brown", "black", "black", "red", "brown"), bands("brown", "black", "orange", "gold")),
+    ("22 kΩ", "1", "R4", bands("red", "red", "black", "red", "brown"), bands("red", "red", "orange", "gold")),
+    ("100 kΩ", "5", "R3 R12 R14 R22 R24", bands("brown", "black", "black", "orange", "brown"), bands("brown", "black", "yellow", "gold"))], "wide")}
+<h3>Tell the capacitors apart</h3>{table(("Looks like", "Value", "Where", "Way round"), [
+    ("Small disc marked <b>104</b>", "100 nF", "C3 C5 C31", "Either way"), ("Disc marked <b>103</b>, legs 2.5 mm apart", "10 nF", "C14 C24", "Either way"),
+    ("Disc marked <b>103</b>, legs 5 mm apart", "10 nF", "C12 C22", "Either way"), ("Small can marked <b>4.7 µF</b>", "4.7 µF", "C1 C6 C11 C13 C21 C23", "Long leg in the <b>+</b> hole"),
+    ("Can marked <b>47 µF</b>", "47 µF", "C2 C4 C8", "Long leg in the <b>+</b> hole")])}""", "Getting ready")
+
+part("board", "Order the board, and check it on paper", f"""{do(
+    f'Download <a href="{REPO}/raw/main/pcb/trng-gerbers.zip">trng-gerbers.zip</a> and upload it to a board factory such as JLCPCB or PCBWay. Choose <b>2 layers, 100 × 100 mm, 1.6 mm thick</b>. Leave everything else as it is.',
+    'Check that the preview says <b>v1.3</b> and shows four buttons along the front.',
+    'While you wait, print <a href="trng-paper-print.pdf">the full-size paper print</a> at <b>100%</b> ("Actual size"). The line at the top must measure 100 mm.',
+    'Lay the screen, the battery and the bigger parts on the print. Their legs should match the holes.')}
+{photo("bare", "The empty circuit board from above, with every part's name printed on it", "The empty board. Every part's name and value is printed at its place.")}""")
+
+part("print", "Print the case", f"""<p>Seven parts, and no supports. The files are in <a href="{REPO}/tree/main/cad/out">cad/out</a>, already turned the right way up for printing.</p>
+{table(("File", "Colour used here", "Notes"), [
+    ("fit-test.stl", "any", "<b>Print this first.</b> The corner of the lid with the ROLL hole and one screw post"), ("case-lid.stl", "white", "Prints face down, so the top comes out smooth"),
+    ("case-base.stl", "black", "Flat side down"), ("key-roll.stl", "red", "Face down"), ("key-dice.stl, key-many.stl, key-adv.stl", "black", "All three are the same shape. Face down"), ("slider.stl", "black", "Sits on the ON/OFF switch")])}
+<p>Settings that suit it: 0.2 mm layers, 3 walls, 15% infill, PLA or PLA+. Use a brim if corners lift.</p>
+{do('Print <b>fit-test</b> and <b>key-roll</b>. The key should drop through the hole and slide freely. If it sticks, sand the key a little, or set "horizontal expansion" to about −0.1 mm in your slicer.',
+    "Try a heat-set insert in the test corner: iron at about 220 °C, push slowly, and stop when it's level.", "Happy? Print the rest.", "Press the <b>four inserts</b> into the posts inside the lid, straight and level with the end.",
+    "If you want the letters to stand out, rub a little acrylic paint into them and wipe the surface clean.")}
+{photo("case-front", "The finished case: a white lid with a blue screen, three black keys, a red ROLL key and a slider", "The finished case. The holes at the back are for the light, and for reaching the three trimmers with a screwdriver.")}""")
+
+part("software", "Put the software on the XIAO", f"""<p>Do this before soldering. The board's 5 V stays off until the software turns it on, so the later checks need it.</p>
+{do("Plug the XIAO into a computer with the USB-C data cable. Press its tiny reset button <b>twice, quickly</b>. A new drive appears.",
+    'Download CircuitPython from <a href="https://circuitpython.org/board/Seeed_XIAO_nRF52840_Sense/">circuitpython.org</a> (the same file suits the plain XIAO nRF52840). Copy the <b>.uf2</b> file onto the drive. The drive vanishes, then comes back as <b>CIRCUITPY</b>.',
+    f'Download <a href="{REPO}/raw/main/software/code.py">code.py</a> and copy it onto CIRCUITPY, replacing the one that\'s there.', "That's all. It starts by itself whenever it has power. Unplug it.")}
+<h3>Want different dice?</h3><p>Open <code>code.py</code> on the CIRCUITPY drive in any text editor and change the <code>DICE</code> list near the top. For example, add <code>("D3", 3)</code>, or <code>("1 to 37", 37)</code> for a plain range. Save, and it restarts with your list.</p>""")
+
+part("solder", "Soldering, in one minute", f"""{do("Push the part's legs through from the <b>top</b> (the printed side), then bend them out a little so it stays put.", "Turn the board over. Touch the iron to the <b>leg and the metal ring together</b> for about two seconds.",
+    "Feed in a little solder until it flows round the leg and makes a small shiny cone. Take the solder away, then the iron.", "Cut the leg just above the cone. Hold the end so it can't fly.")}
+<ul><li><b>Good:</b> a shiny cone that touches the ring all round.</li><li><b>A ball sitting on top:</b> the ring wasn't hot enough. Heat it again.</li><li><b>Solder touching the next leg:</b> heat it, and drag the iron away between the two.</li></ul>
+{note("Cut them short", "Keep every leg under 3 mm on the underside. In the case there are 5 mm of room below the board.")}""", "Building the board")
+
+part("low", "Step 1: the flat parts", f"""<p>Lowest parts first, so the board lies flat while you work.</p>
+<h3>Resistors</h3><p>They can go either way round. Bend the legs down close to the body.</p>
+{place(R(1, 2, 5, 6, 7, 3, 4, 27, 17, 10, 31), "The resistors on the left. R10 is above the XIAO, and R31 is near the left edge.", (0, 0, 60, 60), names={
+    "R1": "R1 1k", "R2": "R2 1k", "R5": "R5 47", "R6": "R6 10k", "R7": "R7 10k", "R3": "R3 100k", "R4": "R4 22k", "R27": "R27 470", "R17": "R17 470", "R10": "R10 4.7k", "R31": "R31 100"})}
+{place(R(26, 25, 24, 23, 21, 22, 13, 14, 15, 16, 12, 11), "The resistors round the op-amp. The bottom half is a mirror image of the top half.", (52, 0, 100, 48), {
+    "R26": "R26 470", "R25": "R25 10k", "R24": "R24 100k", "R23": "R23 10k", "R21": "R21 10k", "R22": "R22 100k", "R13": "R13 10k", "R14": "R14 100k", "R15": "R15 10k", "R16": "R16 470", "R12": "R12 100k", "R11": "R11 10k"})}
+{do("Fit <b>R1 and R2</b> (1k), <b>R4</b> (22k), <b>R5</b> (47), <b>R10</b> (4.7k) and <b>R31</b> (100).", "Fit <b>R3, R12, R14, R22, R24</b> (100k).", "Fit <b>R6, R7, R11, R13, R15, R21, R23, R25</b> (10k).", "Fit <b>R16, R17, R26, R27</b> (470).", "Solder them all, cut the legs, and check that no place is empty.")}
+<h3>Diodes</h3><p>These <b>must</b> go the right way round: the <b>stripe</b> goes at the end marked <b>K</b>.</p>
+{place(["D2", "D3", "D4"], "All three are 1N5817. The stripe goes on the left.")}{do("Fit <b>D2, D3 and D4</b>, stripe at K. Solder.")}
+<h3>Under the screen</h3><p>U4 and C31 end up underneath the screen, so they go in now, with no socket.</p>
+{place(["U4", "C31"], "U4's notch points to the back of the board, towards R31.", (0, 45, 50, 95), {"U4": "U4 74AHCT595", "C31": "C31 104"})}
+{do("Fit <b>U4</b>, notch towards the <b>back</b>. Solder two opposite corners, check it's flat, then do the rest.", "Fit <b>C31</b> (marked 104).", "Look closely at U4's 16 joints for solder touching between legs. It's hard to reach later.")}""")
+
+part("mid", "Step 2: sockets and small parts", f"""{place(["U2", "U1", "DS1"], "Three sockets: the op-amp's, the XIAO's two rows, and the screen's row of 16.", names={"U2": "U2 socket", "U1": "XIAO sockets", "DS1": "Screen socket"})}
+{do("Solder the <b>8-pin socket</b> at U2, its notch on the <b>left</b> to match the drawing. Leave the chip itself out.", "Solder the two <b>7-pin sockets</b> at U1. Tip: put a strip of pins or the XIAO itself in them first, so they stay in line.",
+    "Solder the <b>16-pin socket</b> at SCREEN 1602. Solder one end pin, check that it stands straight, then do the rest.")}
+{place(["C3", "C5", "C14", "C24", "C12", "C22"], "The disc capacitors. C12 and C22 are the ones with wide legs.", (35, 0, 100, 50), {"C3": "C3 104", "C5": "C5 104", "C14": "C14 103", "C24": "C24 103", "C12": "C12 103 wide", "C22": "C22 103 wide"})}
+{do("Fit <b>C3 and C5</b> (marked 104).", "Fit <b>C14 and C24</b> (103, narrow legs) and <b>C12 and C22</b> (103, wide legs).")}
+{place(["D1", "Q1", "Q2", "F1", "J2", "SW3"], "The light, the two noise transistors, the fuse, the battery socket and the ON/OFF switch.", names={"D1": "D1 light", "J2": "J2 battery"})}
+{do("<b>D1</b>, the green light: <b>short leg in the square hole</b>.", "<b>Q1 and Q2</b>: match the flat side to the printed shape, and gently spread the legs. The leg marked C isn't used: that's on purpose. If you'd like to try different transistors, fit 3-pin sockets there instead.",
+    "<b>F1</b>, the fuse, and <b>SW3</b>, the switch: either way round.", "<b>J2</b>, the battery socket: match its shape to the drawing.")}""")
+
+part("tall", "Step 3: the tall parts", f"""{place(["SW1", "SW2", "SW4", "SW5"], "The four buttons.", (0, 60, 100, 100), {"SW1": "SW1 ROLL", "SW2": "SW2 DICE", "SW4": "SW4 HOW MANY", "SW5": "SW5 ADV/DIS"})}
+{do("Press the four buttons in until they sit flat, then solder them. The big one is ROLL. <b>If you're using the printed case, leave the coloured cap off</b>: the case has its own ROLL key.")}
+{place(["RV1", "RV2", "RV3"], "The trimmers, marked 502. The brass screw goes at the right-hand end.", names={"RV1": "RV1 noise A", "RV2": "RV2 noise B", "RV3": "RV3 contrast"})}
+{do("Fit the three trimmers, <b>screw to the right</b>. The legs aren't in the middle of the body, so match the printed shape.")}
+{place(["C1", "C6", "C11", "C13", "C21", "C23", "C2", "C4", "C8"], "The can-shaped capacitors.", names={
+    "C2": "C2 47", "C4": "C4 47", "C8": "C8 47", "C1": "C1 4.7", "C6": "C6 4.7", "C11": "C11 4.7", "C13": "C13 4.7", "C21": "C21 4.7", "C23": "C23 4.7"})}
+{do("Fit <b>C1, C6, C11, C13, C21, C23</b> (4.7 µF), <b>long leg in the + hole</b>.", "Fit <b>C2, C4, C8</b> (47 µF), <b>long leg in the + hole</b>. The stripe on the can marks the minus side.")}
+{place(["PS1", "U3"], "The 12 V converter and the 5 V step-up module.", (0, 0, 60, 45), {"PS1": "PS1 converter", "U3": "U3 step-up"})}
+{do("<b>PS1</b>: the dot (pin 1) goes in the <b>square hole</b>, and the printed side faces U3. The label on the board says NME0512SC, even if yours is a RECOM.",
+    "<b>U3</b>: solder its pins to the module first. The names on the module must match <b>SHDN, VIN, GND, VOUT</b> on the board. If they come out backwards, turn the module over.")}""")
+
+part("xiao", "Step 4: the XIAO and its battery wires", f"""<p>The fiddliest bit of the build. The XIAO charges the battery through two small pads on its underside.</p>
+{place(["U1"], "The two holes marked − and + sit under the XIAO. Its USB socket is at the left edge.", (0, 8, 45, 45), {"U1": "XIAO"})}
+{do("Solder the XIAO's two rows of pins to it, long ends down.", "Turn it over. Solder about 4 cm of thin <b>red</b> wire to the pad marked <b>BAT+</b>, and <b>black</b> to <b>BAT−</b>. Touch each pad only briefly, and make sure the two don't touch each other.",
+    "Pass the wires down through the holes under the XIAO: <b>red in +</b>, <b>black in −</b>. Plug the XIAO in with its USB socket at the board's edge.", "Leave enough slack to lift the XIAO out again, then solder the wires from underneath and trim them.")}""")
+
+part("checks", "Step 5: check it with the meter", f"""<p><b>Nothing else goes in yet:</b> no op-amp chip, no screen, no battery. Hold the meter's black lead on the pad marked <b>GND</b>.</p>
+{place(["TP4", "TP1", "TP2", "TP3"], "The four test pads.", names={"TP4": "GND", "TP1": "12V", "TP2": "OUT A", "TP3": "OUT B"})}
+<h3>With no power</h3>{do("Set the meter to beep. Touch the red lead to <b>5V</b> (XIAO), <b>3V3</b> (XIAO), <b>12V</b>, <b>VOUT</b> (U3) and the <b>middle pin of the ON/OFF switch</b>, one at a time. <b>None may beep steadily.</b> A short chirp is fine. If one beeps, look for solder joining two pads.")}
+<h3>With USB plugged in</h3><p>Set the meter to volts (DC, 20 V). Plug the XIAO into a phone charger or computer. If anything gets hot or smells, pull the plug.</p>
+{table(("Red lead on", "Should read", "If it doesn't"), [
+    ("U3, VIN", "4.5 to 5 V", "D2 backwards, or no USB power"), ("U3, VOUT", "about 5 V", "The software isn't on the XIAO, or U3 is the wrong way round"), ("12V pad", "11 to 14 V, green light on", "PS1 the wrong way round, or a short"),
+    ("Op-amp socket, pin 8 (above pin 1)", "about 3.3 V", "R5, or the XIAO isn't pushed in"), ("XIAO pin A2", "2 to 2.5 V", "R3 or R4 has the wrong value"),
+    ("Leg E of Q1, then Q2", "7 to 10 V, and at least 1 V under the 12V pad", "Sitting at 12 V? That transistor isn't making noise: try another"), ("Screen socket: 5V to GND", "about 5 V, <b>not minus</b>", "Don't fit the screen until this is right")])}""")
+
+part("screen", "Step 6: the op-amp and the screen", f"""{do("Unplug the USB.", "Push the <b>MCP6022</b> chip into its socket, <b>notch to the left</b>. Check that all eight legs went in.", "Solder the <b>16-pin header</b> to the back of the screen, long pins pointing away from the glass.",
+    "Fix the two <b>11 mm posts</b> to the board, in the two holes under the screen's front corners.", "Plug the screen in, leaving the battery out for now. All 16 pins must be in their holes: don't be one off.", "Plug in the USB. The screen lights up.",
+    "Blank, or solid blocks? Turn <b>RV3 (CONTRAST)</b> until the letters are clear. It can take many turns.", "Check <b>OUT A</b> and <b>OUT B</b> with the meter: about 1.6 V each.")}
+{photo("board-front", "The finished board with the screen showing D20 ADV 17", "The finished board. The battery lies flat under the screen.")}""")
+
+part("trim", "Step 7: set the two noise trimmers", f"""<p>Every transistor is a little different, so you tell the board how much to amplify each one. You only do this once.</p>
+{do("Unplug the USB. Hold <b>DICE</b> down, plug the USB back in, and keep holding until two lines appear, starting with A and B.", "Turn <b>RV1</b> until line A says <b>GOOD</b>, at about 0.3 V. Anticlockwise should be more. If not, go the other way.",
+    "Do the same with <b>RV2</b> for line B. The screws turn up to 25 times, so keep going.", "Press <b>ROLL</b> to finish.", "If a line stays on TURN UP all the way, unplug and fit another 2N3904 there: Q1 for A, Q2 for B.")}{attempt("setup", "Practise this on the simulation")}""")
+
+part("battery", "Step 8: the battery", f"""{note("Check the plug first", "Battery makers don't agree on which wire is plus. A backwards battery can ruin the board or start a fire. The fuse and D4 are there to help, but don't rely on them.", "warn")}
+{do("Hold the battery's plug as if you were about to push it into J2. Note which wire would meet the board's <b>+</b>.",
+    "Set the meter to volts. Red lead on that wire's contact, black on the other. You want <b>about +3.7 V</b>. <b>If it shows a minus, stop:</b> swap the two contacts in the plug, one at a time, so they never touch each other.",
+    "Unplug the USB and set the switch to <b>OFF</b>. Take the screen off.", "Stick the battery down flat inside its box with thin foam tape, its wires towards the right. Nothing sharp may touch it.",
+    "Put the screen back on and fasten it to its posts with short M2.5 screws. <b>The screen must not press on the battery.</b>", "Plug the battery into J2, then switch <b>ON</b>. The screen comes up.")}
+<h3>Charging</h3><p>Set the switch to <b>ON</b>, then plug in USB. With the switch OFF it doesn't charge. An 800 mAh battery needs roughly 10 hours to fill and gives very roughly 5 hours of use. Both are worked out, not measured.</p>""")
+
+part("case", "Step 9: close the case", f"""{photo("case-open", "The board sitting in the black base", "The board sits in the base on its four corner posts.")}
+{do("Switch the board <b>OFF</b> with a fingertip, so the slider lines up later.", "Lay the lid <b>face down</b> across two books, so the keys can hang through.",
+    "Drop the <b>three round keys</b> and the <b>ROLL key</b> into their holes from the inside, faces down. Their collars stop them falling through. ROLL's leg is slightly off-centre: it goes on the side nearest the outer wall.",
+    "Drop the <b>slider</b> into its slot, pushed towards <b>OFF</b>.", "Turn the board over and lower it onto the lid, with the <b>USB socket at the USB opening</b>. The buttons go into the keys, and the switch's knob goes into the slider.",
+    "Put the <b>base</b> on top. Its rim slips inside the lid.", "Fit the four <b>M3 × 10</b> screws from underneath. Snug, not tight.", "Turn it over. Every key should click, and the slider should click both ways. Add four stick-on feet.")}
+{note("If a key doesn't click, or stays pressed", "The keys are cut to the switches' listed heights: 9.5 mm for the small ones and 7.3 mm for ROLL. If yours differ, change <code>up</code> in <code>key()</code> in <code>cad/case.py</code>, or sand the end of the key's leg.")}
+{photo("case-usb", "The closed case, turned to show its left side", "The closed case. The USB-C opening is on its left side.")}""")
+
+part("use", "Using it", f"""{table(("Button", "What it does"), [
+    ("<b>ROLL</b>", "Rolls"), ("<b>DICE</b>", "Steps through D4, D6, D8, D10, D12, D20, D100, a coin, then plain numbers: 1 to 10, 100, 1000 and 1,000,000"),
+    ("<b>HOW MANY</b>", "1 to 10 at once. Dice show each one and the total. Plain numbers are just listed"), ("<b>ADV/DIS</b>", "Normal, advantage, disadvantage. It rolls everything twice and keeps the better (or worse) total, and shows both")])}
+<ul><li>A long list turns its pages by itself.</li><li>After a minute it sleeps. Any button wakes it, and ROLL wakes it and rolls.</li><li>The little battery at the top right shows the charge.</li><li>Finished for the day? Slide the switch to OFF.</li></ul>
+{note("Not for passwords", "It hasn't been tested to a security standard. Use it for games, raffles and deciding who does the dishes.")}""", "Using it")
+
+part("trouble", "If something doesn't work", f"""<p>Before every roll, the board listens to both noise sources and checks them. If something's wrong, it says so and gives <b>no number</b>.</p>
+{table(("Screen says", "What to do"), [
+    ("A TOO QUIET, B TOO QUIET", "Turn that trimmer up. Still quiet? Try another transistor (A = Q1, B = Q2)"), ("A TOO LOUD, B TOO LOUD", "Turn that trimmer down"), ("A IS HUMMING, B IS HUMMING", "It's picking up mains hum. Move it away from chargers and lamps"),
+    ("A IS STUCK, B IS STUCK", "Check the soldering in that half, or try another transistor"), ("A COPIES B", "Both are picking up the same interference. Try another charger, or run on battery"), ("12V IS …", "The converter isn't giving 12 V. Charge the battery, then check PS1"),
+    ("LOW BATTERY", "It still works. Charge it soon"), ("Nothing at all", "Press a button, in case it's asleep. Green light off: flat battery, switch off, or no software. Green light on: turn RV3")])}
+<div class="web"><p>See each fault on the simulation:</p><p class="btns"><button type="button" class="plain" data-try="q1">Dead transistor</button><button type="button" class="plain" data-try="hum">Mains hum</button><button type="button" class="plain" data-try="copy">A copies B</button><button type="button" class="plain" data-try="v12">No 12 V</button><button type="button" class="plain" data-try="low">Low battery</button></p></div>""")
+
+part("how", "How it works", f"""<ol class="plain"><li><b>The noise.</b> Q1 and Q2 are ordinary transistors wired backwards across 12 V. They "break down", and the current comes in tiny avalanches. Nobody can predict when the next one comes.</li>
+<li><b>The amplifiers.</b> U2 makes each hiss big enough to measure. RV1 and RV2 set how much.</li><li><b>The readings.</b> For each roll, the XIAO takes 512 fresh readings of each hiss and checks them.</li>
+<li><b>The mixing.</b> Raw readings are uneven: middle values come up more often. SHA-256 blends them all into one evenly spread block.</li><li><b>The number.</b> The block is cut into numbers and shared out so that every side has the same chance. The few leftovers that would favour low numbers are thrown away.</li></ol>
+<h3>The power</h3><p>U3 turns the battery's 3.7 V into 5 V, and PS1 turns that into 12 V. The software switches U3 off when the board sleeps, which turns off the noise, the screen and the green light together.</p>
+<p>The full circuit: <a href="trng-schematic.pdf">schematic (PDF)</a>. Everything needed to change it is <a href="{REPO}">on GitHub</a>.</p>""", "More")

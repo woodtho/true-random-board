@@ -1,0 +1,348 @@
+# True random number board v1.3. Copy this file onto the XIAO's CIRCUITPY drive.
+# ROLL rolls. DICE picks the dice or a plain number range, HOW MANY picks how many, ADV/DIS steps through normal, advantage and disadvantage.
+# Hold DICE while switching on to set the two noise trimmers.
+import time
+from array import array
+
+import analogio
+import board
+import digitalio
+import hashlib
+
+DICE = [("D4", 4), ("D6", 6), ("D8", 8), ("D10", 10), ("D12", 12), ("D20", 20), ("D100", 100), ("COIN", 2),
+        ("1 to 10", 10), ("1 to 100", 100), ("1 to 1000", 1000), ("1 to 1000000", 1000000)]
+# Add your own above, such as ("D3", 3) or ("1 to 37", 37). A name starting with "1 to" gives plain numbers: no total, and no advantage.
+FIRST = 1                   # which of those it starts on: 0 is the D4, 1 is the D6, and so on
+MOST = 10                   # the most dice at once
+SAMPLES = 512               # readings taken from each noise source for every roll
+QUIET, LOUD = 0.06, 0.60    # volts of noise (RMS) allowed
+CLIPPED = 0.02              # share of readings allowed to hit the top or bottom
+SLEEP = 60                  # seconds without a button before the screen and the noise circuit turn off, to save the battery
+WARM = 0.7                  # seconds the noise circuit needs after it turns on
+LOW, FULL = 3.5, 4.1        # battery volts
+VOLT = 65535 / 3.3
+MODES = ("", "ADV", "DIS")
+
+
+class Screen:
+    """A 1602 text screen, driven through a 74HCT595: its outputs B to G go to RS, E, D4, D5, D6 and D7."""
+
+    def __init__(self):
+        self.data, self.clock, self.latch = [digitalio.DigitalInOut(p) for p in (board.D4, board.D5, board.D6)]
+        for d in (self.data, self.clock, self.latch):
+            d.switch_to_output(value=False)
+        self.lines = ["", ""]
+
+    def send(self, b):
+        for i in range(7, -1, -1):
+            self.data.value = bool(b >> i & 1)
+            self.clock.value = True
+            self.clock.value = False
+        self.latch.value = True
+        self.latch.value = False
+
+    def nibble(self, n, rs):
+        b = n << 3 | rs << 1
+        for e in (0, 4, 0):                                 # settle, E up, E down: the screen reads on the way down
+            self.send(b | e)
+
+    def byte(self, v, rs=0):
+        self.nibble(v >> 4, rs)
+        self.nibble(v & 15, rs)
+
+    def begin(self):
+        """Start the screen after its power comes on (the HD44780's own reset steps)."""
+        time.sleep(0.1)
+        for wait in (0.005, 0.001, 0.001):
+            self.nibble(3, 0)
+            time.sleep(wait)
+        self.nibble(2, 0)
+        time.sleep(0.001)
+        for c in (0x28, 0x08, 0x01, 0x06):                  # 4 wires, 2 lines; off; clear; left to right
+            self.byte(c)
+            time.sleep(0.003)
+        self.byte(0x40)                                     # five little batteries, empty to full, as characters 0 to 4
+        for full in (0, 2, 3, 4, 6):
+            for row in range(8):
+                self.byte(14 if row == 0 else 31 if row in (1, 7) or row > 6 - full else 17, 1)
+        self.byte(0x0C)
+        self.lines = ["", ""]
+
+    def show(self, one, two=""):
+        for i, s in enumerate((one, two)):
+            s = (s + " " * 16)[:16]
+            if s != self.lines[i]:
+                self.lines[i] = s
+                self.byte(0x80 | 0x40 * i)
+                for ch in s:
+                    self.byte(ord(ch), 1)
+
+    def off(self):
+        """Every wire low, so nothing leaks into the unpowered screen."""
+        for d in (self.data, self.clock, self.latch):
+            d.value = False
+
+
+def gather(a, b):
+    """Fresh readings from both noise sources, a pair at a time."""
+    xs, ys = array("H", [0] * SAMPLES), array("H", [0] * SAMPLES)
+    for i in range(SAMPLES):
+        xs[i] = a.value
+        ys[i] = b.value
+    return xs, ys
+
+
+def measure(xs):
+    """(RMS volts, share clipped, likeness of neighbours 0-1, share of the commonest reading). Whole numbers keep it exact."""
+    n, s, q, d, clip, seen, last = len(xs), 0, 0, 0, 0, [0] * 256, xs[0]
+    lo, hi = int(0.06 * VOLT), int(3.05 * VOLT)
+    for x in xs:
+        s += x
+        q += x * x
+        d += (x - last) * (x - last)
+        last = x
+        clip += x < lo or x > hi
+        seen[x >> 8] += 1
+    var = n * q - s * s                                     # n squared times the variance
+    return (var ** 0.5) / n / VOLT, clip / n, (1 - n * d / (2 * var)) if var else 1, max(seen) / n
+
+
+def alike(xs, ys):
+    """How closely the two sources follow each other, 0 to 1."""
+    n, sx, sy = len(xs), sum(xs), sum(ys)
+    xx = yy = xy = 0
+    for i in range(n):
+        x, y = xs[i], ys[i]
+        xx += x * x
+        yy += y * y
+        xy += x * y
+    vx, vy = n * xx - sx * sx, n * yy - sy * sy
+    return abs(n * xy - sx * sy) / ((vx ** 0.5) * (vy ** 0.5)) if vx and vy else 1
+
+
+def fault(xs, ys, volts12):
+    """What is wrong, in a few words, or None. No number is ever shown unless this says None."""
+    if not 10.5 < volts12 < 15:
+        return "12V IS %.1fV" % volts12
+    for name, v in (("A", xs), ("B", ys)):
+        rms, clip, slow, same = measure(v)
+        if rms < QUIET:
+            return name + " TOO QUIET"
+        if clip > CLIPPED or rms > LOUD:
+            return name + " TOO LOUD"
+        if slow > 0.8:
+            return name + " IS HUMMING"                     # slow, regular swings aren't random
+        if same > 0.25:
+            return name + " IS STUCK"
+    if alike(xs, ys) > 0.5:
+        return "A COPIES B"                                 # both picking up the same interference
+    return None
+
+
+class Power:
+    """The 5 V switch (noise circuit and screen) and the battery. The battery's pins are inside the XIAO nRF52840."""
+
+    def __init__(self, screen):
+        self.screen = screen
+        self.five = digitalio.DigitalInOut(board.D7)
+        self.five.switch_to_output(value=False)
+        self.cell = None
+        if hasattr(board, "VBATT"):
+            self.read = digitalio.DigitalInOut(board.READ_BATT_ENABLE)
+            self.read.switch_to_output(value=False)         # always low: high could harm the reading pin while charging
+            self.rate = digitalio.DigitalInOut(board.CHARGE_RATE)
+            self.rate.switch_to_output(value=False)         # low = charge at 100 mA instead of 50
+            self.cell = analogio.AnalogIn(board.VBATT)
+
+    def volts(self):
+        return self.cell.value / VOLT * 1510 / 510 if self.cell else None
+
+    def picture(self):
+        v = self.volts()
+        return " " if v is None else chr(max(0, min(4, int((v - LOW) / (FULL - LOW) * 4 + 0.5))))
+
+    def low(self):
+        v = self.volts()
+        return v is not None and 2.5 < v < LOW              # under 2.5 there's no battery fitted
+
+    def on(self, one, two=""):
+        """Wake up, showing these lines while the noise circuit warms. Just shows them if it's already awake."""
+        asleep = not self.five.value
+        if asleep:
+            self.five.value = True
+            self.screen.begin()
+        self.screen.show(one, two)
+        if asleep:
+            time.sleep(WARM)
+
+    def off(self):
+        self.screen.off()
+        self.five.value = False
+
+
+class Roller:
+    def __init__(self, a, b, mon):
+        self.a, self.b, self.mon, self.pool = a, b, mon, bytes(32)
+
+    def volts12(self):
+        return self.mon.value / VOLT * 122 / 22
+
+    def refill(self):
+        """Mix fresh noise into the pool. Returns the fault, if any."""
+        for _ in range(3):                                  # an odd bad batch is thrown away and taken again
+            xs, ys = gather(self.a, self.b)
+            why = fault(xs, ys, self.volts12())
+            if not why:
+                h = hashlib.new("sha256", self.pool)
+                h.update(xs)
+                h.update(ys)
+                self.pool = h.digest()
+                return None
+        return why
+
+    def roll(self, sides, count):
+        """(a list of count numbers from 1 to sides, None), every side equally likely; or (None, the fault)."""
+        why = self.refill()
+        if why:
+            return None, why
+        limit = 4294967296 // sides * sides
+        out, block = [], 0
+        while True:
+            words = hashlib.new("sha256", bytes((block,)) + self.pool).digest()     # the pool itself is never shown
+            block += 1
+            for i in range(0, 32, 4):
+                v = int.from_bytes(words[i:i + 4], "big")
+                if v < limit:                               # the few left over at the top would favour small numbers
+                    out.append(v % sides + 1)
+                    if len(out) == count:
+                        return out, None
+
+
+def button(pin):
+    d = digitalio.DigitalInOut(pin)
+    d.switch_to_input(pull=digitalio.Pull.UP)
+    return d
+
+
+def ends(left, right):
+    """Left and right on one 16-letter line."""
+    return left + " " * max(1, 16 - len(left) - len(right)) + right
+
+
+def plain(label):
+    return label.startswith("1 to")
+
+
+def title(label, count, mode):
+    if plain(label):
+        return label if count == 1 else "%dx %s" % (count, label)
+    s = label if count == 1 else ("%d COINS" % count if label == "COIN" else "%d%s" % (count, label))
+    return s + (" " + MODES[mode] if mode else "")
+
+
+def result(label, sides, count, mode, dice):
+    """The two lines for a roll. With advantage everything is rolled twice, and the better (or worse) total counts."""
+    sets = [dice[i:i + count] for i in range(0, len(dice), count)]
+    name = title(label, count, mode)
+    if plain(label):
+        return name, ", ".join(str(v) for v in dice)
+    if label == "COIN":                                     # 1 is heads
+        heads = [s.count(1) for s in sets]
+        best = max(heads) if mode < 2 else min(heads)
+        if count == 1:
+            words = ["HEADS" if h else "TAILS" for h in heads]
+            return ends(name, "HEADS" if best else "TAILS"), " and ".join(words) if mode else ""
+        return ends(name, "%dH" % best), "%d and %d HEADS" % tuple(heads) if mode else " ".join("TH"[v == 1] for v in dice)
+    totals = [sum(s) for s in sets]
+    best = max(totals) if mode < 2 else min(totals)
+    if mode:
+        return ends(name, str(best)), "%d and %d" % tuple(totals)
+    if count == 1:
+        return ends(name, str(best)), ""
+    total = "Total %d" % best
+    return ends(name, total if len(name) + len(total) < 16 else str(best)), "+".join(str(v) for v in dice)
+
+
+def pages(s):
+    """A long list in screenfuls, never splitting a number."""
+    sep, out = ("+", [""]) if "+" in s else (", ", [""]) if "," in s else (" ", [""])
+    parts = s.split(sep)
+    for i, word in enumerate(parts):
+        word += sep if i < len(parts) - 1 else ""
+        if len((out[-1] + word).rstrip()) > 16:
+            out.append("")
+        out[-1] += word
+    return out
+
+
+def setup(screen, roller, roll):
+    """Live view of the noise, for setting the trimmers. ROLL ends it."""
+    while roll.value:
+        volts, lines = roller.volts12(), []
+        for i, xs in enumerate(gather(roller.a, roller.b)):
+            rms, clip, _, _ = measure(xs)
+            word = "TOO LOUD" if clip > CLIPPED or rms > LOUD else "TURN UP" if rms < 2 * QUIET else "GOOD"
+            lines.append(ends("AB"[i] + " " + word, "%.2fV" % rms))
+        if not 10.5 < volts < 15:
+            lines[0] = "12V IS %.1fV" % volts
+        screen.show(*lines)
+    while not roll.value:
+        time.sleep(0.02)
+
+
+def main():
+    screen = Screen()
+    power = Power(screen)
+    keys = [button(p) for p in (board.D3, board.D9, board.D8, board.D10)]           # ROLL, DICE, HOW MANY, ADV/DIS
+    roller = Roller(analogio.AnalogIn(board.A0), analogio.AnalogIn(board.A1), analogio.AnalogIn(board.A2))
+    adjust = not keys[1].value
+    power.on("RANDOM DICE", "Warming up...")
+    if adjust:
+        setup(screen, roller, keys[0])
+    k, count, mode, long = FIRST, 1, 0, [""]
+
+    def ready():
+        return ends(title(DICE[k][0], count, mode), power.picture()), "LOW BATTERY" if power.low() else "Press ROLL"
+
+    screen.show(*ready())
+    was, touched, step = [key.value for key in keys], time.monotonic(), 0
+    while True:
+        now = [key.value for key in keys]
+        hit = [w and not n for w, n in zip(was, now)]
+        was = now
+        if any(hit):
+            asleep, long = not power.five.value, [""]
+            if hit[0]:
+                label, sides = DICE[k]
+                m = 0 if plain(label) else mode
+                power.on(title(label, count, m), "Rolling...")
+                dice, why = roller.roll(sides, count * (2 if m else 1))
+                one, two = (why, "SEE THE GUIDE") if why else result(label, sides, count, m, dice)
+                print(one, "|", two)
+                if not two and power.low():
+                    two = "LOW BATTERY"
+                long = pages(two)
+                two = long[0]
+                screen.show(one, two)
+            else:
+                if not asleep:                              # the press that wakes it changes nothing
+                    if hit[1]:
+                        k = (k + 1) % len(DICE)
+                    elif hit[2]:
+                        count = count % MOST + 1
+                    elif not plain(DICE[k][0]):
+                        mode = (mode + 1) % 3
+                power.on(*ready())
+            touched, step = time.monotonic(), 0
+        elif power.five.value:
+            idle = time.monotonic() - touched
+            if idle > SLEEP:
+                power.off()
+            elif len(long) > 1 and idle > 2.5 * (step + 1):  # too long for the screen: turn the page
+                step += 1
+                screen.show(one, long[step % len(long)])
+        time.sleep(0.03)                                    # also steadies the buttons
+
+
+if __name__ == "__main__":
+    main()

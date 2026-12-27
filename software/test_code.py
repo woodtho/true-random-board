@@ -1,0 +1,270 @@
+"""Runs code.py on a PC with a pretend XIAO: pretend noise, buttons, 74HCT595 and 1602 screen.
+The pretend screen follows the HD44780 datasheet from the actual wire changes, and complains about bad ones.
+
+It proves the logic, not the hardware: the noise here comes from Python's random module. Needs Pillow. Writes screens.png.
+"""
+import collections
+import importlib.util
+import math
+import random
+import sys
+import types
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = Path(__file__).resolve().parent
+T = {"now": 0.0}
+
+
+class Stop(Exception):
+    pass
+
+
+def mod(name, **k):
+    m = types.ModuleType(name)
+    m.__dict__.update(k)
+    sys.modules[name] = m
+
+
+class Analog:
+    def __init__(self, pin): self.pin = pin
+    @property
+    def value(self):
+        T["now"] += 60e-6
+        return max(0, min(65535, int(SRC[self.pin](T["now"]) / 3.3 * 65535)))
+
+
+class Pin:
+    def __init__(self, pin): self.pin = pin
+    def switch_to_input(self, pull): assert pull == "up"
+    def switch_to_output(self, value): wire(self.pin, value)
+    @property
+    def value(self): return OUT[self.pin][0] if self.pin in OUT else not any(p == self.pin and a <= T["now"] < b for p, a, b in PRESSES)
+    @value.setter
+    def value(self, v): wire(self.pin, v)
+
+
+class Lcd:
+    """74HCT595 outputs B-G to RS, E, D4-D7, then an HD44780."""
+
+    def __init__(self):
+        self.shift, self.out, self.power = 0, 0, False
+        self.reset()
+
+    def reset(self):
+        self.ram, self.cg, self.at, self.cgat, self.four, self.half, self.on = [32] * 128, [0] * 64, 0, None, False, None, False
+
+    def edge(self, pin, v):
+        if pin == "D5" and v:
+            self.shift = (self.shift << 1 | int(OUT["D4"][0])) & 255
+        if pin == "D6" and v:
+            old, self.out = self.out, self.shift
+            if not self.power:
+                return
+            if self.out & 4 and not old & 4:
+                assert (old ^ self.out) & 0b1111010 == 0, "RS or data changed as E went up"
+            if old & 4 and not self.out & 4:
+                assert (old ^ self.out) & 0b1111010 == 0, "RS or data changed as E went down"
+                self.nibble(old >> 3 & 15, old >> 1 & 1)
+
+    def nibble(self, n, rs):
+        if not self.four:
+            assert not rs and n in (2, 3)
+            self.four = n == 2
+        elif self.half is None:
+            self.half = n
+        else:
+            v, self.half = self.half << 4 | n, None
+            self.data(v) if rs else self.command(v)
+
+    def data(self, v):
+        if self.cgat is not None:
+            self.cg[self.cgat] = v
+            self.cgat += 1
+        else:
+            self.ram[self.at] = v
+            self.at += 1
+
+    def command(self, c):
+        if c & 128: self.at, self.cgat = c & 127, None
+        elif c & 64: self.cgat = c & 63
+        elif c & 32: assert c == 0x28
+        elif c & 8: self.on = bool(c & 4)
+        elif c == 1: self.ram, self.at, self.cgat = [32] * 128, 0, None
+        else: assert c == 6
+
+    def lines(self):
+        return ["".join(map(chr, self.ram[o:o + 16])) for o in (0, 64)] if self.power and self.on else ["", ""]
+
+    def picture(self):
+        im = Image.new("RGB", (16 * 12 + 12, 2 * 20 + 12), "#1d3fd1" if self.power else "#26304a")
+        d = ImageDraw.Draw(im)
+        for r, s in enumerate(self.lines()):
+            for i, ch in enumerate(s):
+                x, y = 6 + i * 12, 6 + r * 20
+                if ord(ch) < 8:
+                    for row in range(8):
+                        for c in range(5):
+                            if self.cg[ord(ch) * 8 + row] >> (4 - c) & 1: d.rectangle((x + c * 2, y + row * 2, x + c * 2 + 1, y + row * 2 + 1), fill="white")
+                else:
+                    d.text((x, y), ch, font=FONT, fill="white")
+        return im
+
+
+FONT = ImageFont.truetype("consola.ttf", 17)
+
+
+def wire(pin, v):
+    was = OUT.get(pin, (False, 0))[0]
+    if v != was or pin not in OUT:
+        OUT[pin] = (v, T["now"])
+        if pin == "D7":
+            LCD.power = v
+            LCD.reset()
+            assert not v or not any(OUT[p][0] for p in ("D4", "D5", "D6")), "driving an unpowered chip"
+        if v != was:
+            assert pin not in ("D4", "D5", "D6") or not v or LCD.power, "driving an unpowered chip"
+            LCD.edge(pin, v)
+
+
+def sleep(s):
+    T["now"] += s
+    for at, label in SHOTS:
+        if label not in PICS and T["now"] >= at:
+            PICS[label], TEXT[label] = LCD.picture(), LCD.lines()
+    if T["now"] > END[0]:
+        raise Stop
+
+
+OUT, TEXT, LCD = {}, {}, Lcd()
+PRESSES, SHOTS, PICS, END = [], [], {}, [0]
+mod("analogio", AnalogIn=Analog)
+mod("board", A0="A0", A1="A1", A2="A2", D7="D7", VBATT="VB", READ_BATT_ENABLE="P14", CHARGE_RATE="P13", **{f"D{i}": f"D{i}" for i in (3, 4, 5, 6, 8, 9, 10)})
+mod("digitalio", DigitalInOut=Pin, Pull=types.SimpleNamespace(UP="up"))
+spec = importlib.util.spec_from_file_location("trng_code", HERE / "code.py")
+C = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(C)
+C.time = types.SimpleNamespace(sleep=sleep, monotonic=lambda: T["now"])
+
+rnd = random.Random(7)
+hiss = lambda s: lambda t: 1.58 + rnd.gauss(0, s)
+twelve = lambda v: lambda t: v * 22 / 122
+hum = lambda t: 1.58 + 0.5 * math.sin(2 * math.pi * 60 * t) + rnd.gauss(0, 0.01)
+last = [1.58]
+def lead(t):
+    last[0] = 1.58 + rnd.gauss(0, 0.3)
+    return last[0]
+copy = lambda t: last[0] + rnd.gauss(0, 0.1)              # B is mostly A
+GOOD = {"A0": hiss(0.3), "A1": hiss(0.25), "A2": twelve(12.0), "VB": lambda t: 3.9 * 510 / 1510}
+
+
+def powered(f):
+    """In the whole program the noise only comes once the circuit has been on for half a second."""
+    return lambda t: f(t) if OUT["D7"][0] and t - OUT["D7"][1] > 0.5 else 0.02
+
+
+SRC = dict(GOOD)
+dice = C.Roller(Analog("A0"), Analog("A1"), Analog("A2"))
+
+# 1. every fault is caught, and no number comes out
+cases = [("good noise", {}, None), ("no 12 V", {"A2": twelve(4.6)}, "12V IS"), ("A dead", {"A0": hiss(0.002)}, "A TOO QUIET"), ("B dead", {"A1": hiss(0.002)}, "B TOO QUIET"),
+         ("A stuck at 0", {"A0": lambda t: 0.0}, "A TOO QUIET"), ("B far too loud", {"A1": hiss(3)}, "B TOO LOUD"), ("A only mains hum", {"A0": hum}, "A IS HUMMING"),
+         ("A two-level", {"A0": lambda t: 1.3 if rnd.random() < .5 else 1.8}, "A IS STUCK"), ("both the same", {"A0": lead, "A1": copy}, "A COPIES B")]
+for label, change, want in cases:
+    SRC.clear(); SRC.update(GOOD); SRC.update(change)
+    v, why = dice.roll(6, 1)
+    assert (v is not None and why is None) if want is None else (v is None and why.startswith(want)), (label, v, why)
+    print(f"{label:18} -> {'a number' if want is None else why}")
+
+# 2. good noise is never turned away, and the numbers are even
+SRC.clear(); SRC.update(GOOD)
+N, count = 3000, collections.Counter()
+for _ in range(N // 10):
+    v, why = dice.roll(6, 10)
+    assert why is None and len(v) == 10
+    count.update(v)
+chi = sum((count[i] - N / 6) ** 2 / (N / 6) for i in range(1, 7))
+print(f"{N} D6, ten at a time: {[count[i] for i in range(1, 7)]}, chi-squared {chi:.1f} (under 20.5 is normal)")
+assert set(count) == set(range(1, 7)) and chi < 20.5
+for label, n in C.DICE[:-2]:                              # every dice reaches every side, and nothing outside it
+    seen = {x for _ in range(max(4, n * 12 // 20)) for x in dice.roll(n, 20)[0]}
+    assert seen == set(range(1, n + 1)), (label, seen)
+print("every side comes up on:", ", ".join(d[0] for d in C.DICE[:-2]))
+for label, n in C.DICE[-2:]:                              # the big ranges: inside the limits, and spread evenly over ten slices
+    v = [x for _ in range(400) for x in dice.roll(n, 10)[0]]
+    ten = collections.Counter((x - 1) * 10 // n for x in v)
+    chi = sum((ten[i] - 400) ** 2 / 400 for i in range(10))
+    print(f"{label}: lowest {min(v)}, highest {max(v)}, chi-squared {chi:.1f} (under 27.9 is normal)")
+    assert 1 <= min(v) and max(v) <= n and chi < 27.9
+best = [max(dice.roll(20, 2)[0]) for _ in range(1500)]
+print(f"D20 advantage averages {sum(best) / 1500:.2f} (theory 13.82)")
+assert abs(sum(best) / 1500 - 13.825) < 0.5
+false = sum(bool(C.fault(*C.gather(dice.a, dice.b), 12.0)) for _ in range(500))
+print(f"good batches wrongly refused: {false} of 500")
+dice.refill = lambda: None                                # the leftover rule on its own: 0xffffffff is skipped, 7 mod 6 + 1 = 2
+real, C.hashlib = C.hashlib, types.SimpleNamespace(new=lambda *a: types.SimpleNamespace(digest=lambda: b"\xff\xff\xff\xff" + b"\x00\x00\x00\x07" * 7))
+assert dice.roll(6, 9) == ([2] * 9, None)
+C.hashlib = real
+# the words on the screen, for every kind of roll
+for args, want in ((("D20", 20, 1, 0, [17]), ("D20           17", "")), (("D20", 20, 1, 1, [6, 17]), ("D20 ADV       17", "6 and 17")), (("D20", 20, 1, 2, [6, 17]), ("D20 DIS        6", "6 and 17")),
+                   (("D6", 6, 2, 0, [4, 5]), ("2D6      Total 9", "4+5")), (("D6", 6, 2, 1, [4, 5, 6, 1]), ("2D6 ADV        9", "9 and 7")), (("D100", 100, 10, 2, [100] * 20), ("10D100 DIS  1000", "1000 and 1000")),
+                   (("COIN", 2, 1, 0, [1]), ("COIN       HEADS", "")), (("COIN", 2, 3, 0, [1, 2, 1]), ("3 COINS       2H", "H T H")), (("COIN", 2, 1, 2, [1, 2]), ("COIN DIS   TAILS", "HEADS and TAILS")),
+                   (("1 to 1000", 1000, 1, 0, [732]), ("1 to 1000", "732")), (("1 to 100", 100, 3, 0, [7, 41, 100]), ("3x 1 to 100", "7, 41, 100")),
+                   (("COIN", 2, 10, 1, [1] * 10 + [2] * 10), ("10 COINS ADV 10H", "10 and 0 HEADS"))):
+    assert C.result(*args) == want, (args, C.result(*args))
+for label, n in C.DICE:                                   # nothing ever runs off the top line, or off the bottom one except long lists
+    for c in range(1, C.MOST + 1):
+        for m in range(3):
+            one, two = C.result(label, n, c, m, [1 if label == "COIN" else n] * (c * (2 if m else 1)))
+            assert len(one) <= 16 and (len(two) <= 16 or not m or C.plain(label)), (one, two)
+assert C.pages("6+14+4+16+1+17+6+19+19+7") == ["6+14+4+16+1+17+", "6+19+19+7"] and C.pages("") == [""] and C.pages("H T H") == ["H T H"]
+assert C.pages("436890, 316914, 960661") == ["436890, 316914, ", "960661"]
+for n, sep in ((100, "+"), (1000000, ", ")):
+    s = sep.join([str(n)] * 10)
+    assert "".join(C.pages(s)) == s and all(len(x.rstrip()) <= 16 for x in C.pages(s))
+print("every line fits the screen, and no number is split")
+
+
+# 3. the whole program, buttons and screen
+def run(presses, shots, end, src={}):
+    SRC.clear(); SRC.update(GOOD); SRC.update(src)
+    for a in ("A0", "A1", "A2"): SRC[a] = powered(SRC[a])
+    T["now"] = 0.0; OUT.clear()
+    PRESSES[:], SHOTS[:], END[0] = presses, shots, end
+    try:
+        C.main()
+    except Stop:
+        pass
+
+
+tap = lambda p, t: (p, t, t + 0.15)
+ROLL, KIND, MANY, ADV = "D3", "D9", "D8", "D10"
+taps = [tap(ROLL, 4)] + [tap(KIND, 6 + i) for i in range(4)] + [tap(ADV, 11), tap(ROLL, 13), tap(ADV, 15), tap(ROLL, 17), tap(ADV, 19)] + [tap(MANY, 21 + i / 2) for i in range(3)] \
+    + [tap(ROLL, 25)] + [tap(MANY, 27 + i / 2) for i in range(6)] + [tap(ROLL, 32), tap(ROLL, 300)]
+run(taps, [(0.5, "switching on"), (3, "ready"), (5.5, "one D6"), (12, "advantage chosen"), (14.5, "advantage"), (18.5, "disadvantage"), (24, "four D20"), (26.5, "four D20 rolled"),
+           (33, "ten D20 rolled"), (35.5, "ten, next page"), (200, "asleep"), (303, "awake again")], 304)
+assert OUT["P14"][0] is False and OUT["P13"][0] is False and OUT["D7"][0] is True
+assert TEXT["asleep"] == ["", ""] and TEXT["advantage"][0].startswith("D20 ADV") and TEXT["disadvantage"][0].startswith("D20 DIS")
+hi, lo = (sorted(map(int, TEXT[k][1].split(" and "))) for k in ("advantage", "disadvantage"))
+assert int(TEXT["advantage"][0].split()[-1]) == hi[1] and int(TEXT["disadvantage"][0].split()[-1]) == lo[0]
+numbers = [tap(KIND, 4 + i / 2) for i in range(9)] + [tap(ADV, 9), tap(ROLL, 10), tap(KIND, 12), tap(ROLL, 13), tap(MANY, 15), tap(MANY, 15.5), tap(ROLL, 17)]
+run(numbers, [(9.5, "plain numbers"), (11.5, "1 to 1000"), (14.5, "1 to a million"), (18.2, "three at once")], 20)
+assert TEXT["1 to 1000"][0].strip() == "1 to 1000" and 1 <= int(TEXT["1 to 1000"][1]) <= 1000 and "ADV" not in TEXT["plain numbers"][0]
+run([tap(ROLL, 4)], [(90, "")], 91)
+assert OUT["D7"][0] is False                              # the noise circuit and the screen are off while asleep
+del PICS[""]
+run([tap(ROLL, 4)], [(6, "a fault")], 7, {"A0": hiss(0.002)})
+run([], [(3, "battery low")], 4, {"VB": lambda t: 3.45 * 510 / 1510})
+OUT.clear(); PRESSES[:] = [(ROLL, 2.5, 2.6)]; T["now"] = 0; END[0] = 9
+SRC.clear(); SRC.update(GOOD); SRC["A1"] = hiss(0.08)
+s = C.Screen(); q = C.Power(s); q.on("")
+C.setup(s, C.Roller(Analog("A0"), Analog("A1"), Analog("A2")), Pin(ROLL))
+PICS["setting the trimmers"] = LCD.picture()
+sheet = Image.new("RGB", (4 * 220 + 16, 5 * 84 + 8), "#444444")
+for i, (label, p) in enumerate(PICS.items()):
+    x, y = 16 + i % 4 * 220, 12 + i // 4 * 84
+    sheet.paste(p, (x, y))
+    ImageDraw.Draw(sheet).text((x, y + 55), label, fill="white")
+sheet.save(HERE / "screens.png")
+print("screens drawn:", ", ".join(PICS))
