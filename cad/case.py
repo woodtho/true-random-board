@@ -1,4 +1,5 @@
-r"""The 3D-printed case for the true random number board: base, lid, four button keys and a switch slider.
+r"""The 3D-printed case for the true random number board: base, lid, screen panel, four stripes, four button keys and a switch slider.
+Styled like a 1980s home computer: beige, a black panel, coloured stripes, vent lines and sloped keys.
 
 Run:  python case.py          (needs build123d)      Writes out/*.stl and checks the fit against the board's parts.
 
@@ -47,7 +48,7 @@ def cone(x, y, z0, z1, d0, d1):
     return Pos(x, y, z0) * Cone(d0 / 2, d1 / 2, z1 - z0, align=(C, C, M))
 
 
-LETTERING = {"case-lid": [], "case-base": []}              # filled in by lid() and base(), cut out by build()
+LETTERING = {"case-lid": [], "case-base": [], "panel": []}              # filled in by lid() and base(), cut out by build()
 
 
 def words(s, x, y, size, deep=0.6):
@@ -65,6 +66,35 @@ def under(s, x, y, size=3.2, side=C, deep=0.6):
 # The quick guide on the underside. It has to stay true of software/code.py.
 GUIDE = [("WHAT", "PICK. HOLD: NEXT GROUP"), ("HOW MANY", "1 TO 20. HOLD: BACK TO 1"), ("MODIFY", "DICE: BEST OR WORST OF 2"), ("", "CARDS: NEW DECK EACH TIME"),
          ("", "CODES: aA AND SYMBOLS"), ("", "MOST OTHERS: NO REPEATS"), ("CHARGE", "SWITCH ON, THEN USB-C"), ("SET NOISE", "HOLD WHAT + SWITCH ON")]
+
+
+PANEL = 3.2, 79.2, 43.2, 77.6            # the black panel round the screen: x and y
+INLAY, PROUD = 1.4, 0.8                  # how far it's let into the lid, and how far it stands out
+Z_PANEL = Z_TOP + PROUD
+STRIPES = 46.6, 75.6, 45.4               # x from and to, y of the first; each is 2.05 further on
+ERAS = Path(r"C:\Windows\Fonts\ERASBD.TTF")                                   # an 80s typeface that comes with Office; Arial does if it's missing
+
+
+def panel():
+    LETTERING["panel"].clear()
+    x0, x1, y0, y1 = PANEL
+    s = box(x0, x1, y0, y1, Z_TOP - INLAY, Z_PANEL, 2.0)
+    s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 0.5)
+    x, y = LCD
+    s -= box(x - 33, x + 33, y - 9, y + 9, Z_IN, Z_PANEL + 1, 0.6)
+    s -= loft([Pos(x, y, Z_TOP - INLAY + 0.6) * Rectangle(66, 18), Pos(x, y, Z_PANEL + 0.01) * Rectangle(69, 20)])
+    x0, x1, y0 = STRIPES
+    s -= box(x0 - 0.2, x1 + 0.2, y0 - 0.2, y0 + 8.3, Z_IN, Z_PANEL + 1)
+    face = {"font_path": str(ERAS)} if ERAS.exists() else {"font": "Arial", "font_style": FontStyle.BOLD}
+    t = Pos(24.9, 49.4, Z_PANEL - 0.6) * extrude(Text("TRUE RANDOM", font_size=4.5, align=(C, C), **face).mirror(Plane.XZ), 0.7)
+    LETTERING["panel"].append(("TRUE RANDOM", t))
+    return s
+
+
+def stripe(i):
+    """Four little bars, all the same, one of each colour."""
+    x0, x1, y0 = STRIPES
+    return box(x0, x1, y0 + 2.05 * i, y0 + 2.05 * i + 1.95, Z_TOP - INLAY, Z_PANEL)
 
 
 def base():
@@ -91,13 +121,21 @@ def base():
     return s
 
 
-KEY_D, KEY_HOLE = 11.0, 11.0 + FIT
+KEY_W, KEY_H = 14.0, 11.0
+TAPER = 1.2                              # the keys slope in by this much on every side
 ROLL_W, ROLL_H, ROLL_DX = 15.0, 12.5, -1.0
 FRONT = 100.5
 
 
 def key_flange(y):
     return min(14.4, 2 * (FRONT - y))
+
+
+def sloped(w, h, z0, z1, z2, r):
+    """A keycap: straight from z0 to z1, then sloping in to its face at z2."""
+    s = Pos(0, 0, z0) * extrude(RectangleRounded(w, h, r), z1 - z0)
+    s += loft([Pos(0, 0, z1) * RectangleRounded(w, h, r), Pos(0, 0, z2) * RectangleRounded(w - 2 * TAPER, h - 2 * TAPER, r)])
+    return chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 0.4)
 
 
 def lid():
@@ -113,16 +151,22 @@ def lid():
         s += box(*sorted((x, x + sx * 4.5)), *sorted((y, y + sy * 4.5)), 0, Z_IN + 0.1) & box(A - 1, B_ + 1, A - 1, B_ + 1, -1, Z_TOP, 4.8)
         s -= cyl(x, y, -0.1, INSERT[1], INSERT[0])
         s -= cone(x, y, -0.1, 0.5, INSERT[0] + 1.0, INSERT[0])
-    # the screen, with sloped edges
+    # the screen. The panel's own opening is smaller, so it hides this edge
     x, y = LCD
-    s -= box(x - 33, x + 33, y - 9, y + 9, Z_IN - 1, Z_TOP + 1, 0.6)
-    s -= loft([Pos(x, y, Z_IN + 0.9) * Rectangle(66, 18), Pos(x, y, Z_TOP + 0.01) * Rectangle(69, 21)])
+    s -= box(x - 33.8, x + 33.8, y - 9.8, y + 9.8, Z_IN - 1, Z_TOP + 1, 0.6)
+    x0, x1, y0, y1 = PANEL
+    s -= box(x0 - 0.25, x1 + 0.25, y0 - 0.25, y1 + 0.25, Z_TOP - INLAY, Z_TOP + 1, 2.25)
+    # vent lines: on top, and round the sides below the USB-C opening. They don't go through
+    for i in range(6):
+        s -= box(6, 60, 29.2 + 2.2 * i, 30.3 + 2.2 * i, Z_TOP - 0.8, Z_TOP + 1, 0.5)
+    for z in (4.4, 6.2, 8.0):
+        s -= box(A - 5, B_ + 5, A - 5, B_ + 5, z - 0.45, z + 0.45) - box(A - WALL + 0.8, B_ + WALL - 0.8, A - WALL + 0.8, B_ + WALL - 0.8, z - 1, z + 1, 5.4)
     # USB-C plug
     y, z = USB
     s -= Pos(A - WALL / 2, y, z) * Rot(0, 90, 0) * extrude(RectangleRounded(9.0, 14.6, 2.6), 3, both=True)
     # keys and slider
     for kx, ky in KEYS.values():
-        s -= cyl(kx, ky, Z_IN - 1, Z_TOP + 1, KEY_HOLE)
+        s -= box(kx - (KEY_W + FIT) / 2, kx + (KEY_W + FIT) / 2, ky - (KEY_H + FIT) / 2, ky + (KEY_H + FIT) / 2, Z_IN - 1, Z_TOP + 1, 1.8)
     kx, ky = ROLL[0] + ROLL_DX, ROLL[1]
     s -= box(kx - (ROLL_W + FIT) / 2, kx + (ROLL_W + FIT) / 2, ky - (ROLL_H + FIT) / 2, ky + (ROLL_H + FIT) / 2, Z_IN - 1, Z_TOP + 1, 3.5)
     x, y = SWITCH
@@ -131,11 +175,11 @@ def lid():
     s -= cyl(*LED, Z_IN - 1, Z_TOP + 1, 5.0)
     for x, y in TRIM.values():
         s -= cyl(x, y, Z_IN - 1, Z_TOP + 1, 5.0)
-    words("WHAT", KEYS["dice"][0], 79.9, 3.4)
-    words("HOW MANY", KEYS["many"][0], 79.9, 3.4)
-    words("MODIFY", KEYS["adv"][0], 79.9, 3.4)
-    words("HOLD: JUMP", KEYS["dice"][0], 84.3, 2.8)
-    words("HOLD: 1", KEYS["many"][0], 84.3, 2.8)
+    words("WHAT", KEYS["dice"][0], 80.3, 3.4)
+    words("HOW MANY", KEYS["many"][0], 80.3, 3.4)
+    words("MODIFY", KEYS["adv"][0], 80.3, 3.4)
+    words("HOLD: JUMP", KEYS["dice"][0], 84.5, 2.8)
+    words("HOLD: 1", KEYS["many"][0], 84.5, 2.8)
     words("ROLL", ROLL[0] + ROLL_DX, 82.0, 5.4)
     words("OFF", 85.0, 67.6, 3.6)
     words("ON", 97.0, 67.6, 3.6)
@@ -143,7 +187,6 @@ def lid():
     words("POWER", 51.5, 10.8, 3.4)
     words("NOISE B", 79.5, 13.8, 3.4)
     words("NOISE A", 79.5, 38.6, 3.4)
-    words("TRUE RANDOM", 36, 34, 6.0)
     words("< USB-C", 9.5, USB[0], 3.4)
     return s
 
@@ -151,21 +194,21 @@ def lid():
 def key(kind, x, y):
     """Sits on the switch's own plunger; the collar keeps it in. Printed face down."""
     if kind == "roll":
-        face, up, pocket = 1.8, 7.3, 3.8
+        face, up, pocket = 3.2, 7.3, 3.8
         cx = x + ROLL_DX
-        s = box(cx - ROLL_W / 2, cx + ROLL_W / 2, y - ROLL_H / 2, y + ROLL_H / 2, Z_IN - 0.4 - 1.8, Z_TOP + face, 3.0)
-        s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 0.6)
+        s = Pos(cx, y, 0) * sloped(ROLL_W, ROLL_H, Z_IN - 0.4 - 1.8, Z_TOP + 0.5, Z_TOP + face, 3.0)
         collar = Pos(cx, y, 0) * loft([Pos(0, 0, Z_IN - 0.4 - 3.6) * RectangleRounded(ROLL_W, ROLL_H, 3.0), Pos(0, 0, Z_IN - 0.4 - 1.6) * RectangleRounded(ROLL_W + 3.6, ROLL_H + 3.4, 3.4)])
         collar += box(cx - ROLL_W / 2 - 1.8, cx + ROLL_W / 2 + 1.8, y - ROLL_H / 2 - 1.7, y + ROLL_H / 2 + 1.7, Z_IN - 0.4 - 1.6, Z_IN - 0.4, 3.4)
         s += collar
         s += cyl(x, y, up - 1.4, Z_IN - 0.6, 9.0)
         s -= box(x - (pocket + 1.0) / 2, x + (pocket + 1.0) / 2, y - (pocket + 1.0) / 2, y + (pocket + 1.0) / 2, 0, up + 0.1)
     else:
-        face, up, pocket = 1.4, 9.5, 3.5
+        face, up, pocket = 3.0, 9.5, 3.5
         f = key_flange(y)
-        s = cyl(x, y, Z_IN - 0.4 - 1.8, Z_TOP + face, KEY_D)
-        s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 0.6)
-        s += cyl(x, y, Z_IN - 0.4 - 1.6, Z_IN - 0.4, f) + cone(x, y, Z_IN - 0.4 - 1.6 - (f - 7.6) / 2, Z_IN - 0.4 - 1.6, 7.6, f)
+        w, top = KEY_W + 3.2, Z_IN - 0.4
+        s = Pos(x, y, 0) * sloped(KEY_W, KEY_H, top - 1.8, Z_TOP + 0.5, Z_TOP + face, 1.3)
+        s += Pos(x, y, top - 1.6) * extrude(RectangleRounded(w, f, 2.4), 1.6)
+        s += Pos(x, y, 0) * loft([Pos(0, 0, top - 1.6 - 3.4) * RectangleRounded(w - 6.8, f - 6.8, 2.4), Pos(0, 0, top - 1.6) * RectangleRounded(w, f, 2.4)])
         s += cyl(x, y, up - 1.4, Z_IN - 0.6, 7.6)
         s -= cyl(x, y, 0, up + 0.1, pocket + 1.1)
     return s
@@ -201,9 +244,11 @@ def board_parts():
 
 
 def build(lettered=True):
-    parts = {"case-base": base(), "case-lid": lid(), "slider": slider(), "key-roll": key("roll", *ROLL)}
+    parts = {"case-base": base(), "case-lid": lid(), "panel": panel(), "slider": slider(), "key-roll": key("roll", *ROLL)}
     for n, p in KEYS.items():
         parts[f"key-{n}"] = key("small", *p)
+    for i in range(4):
+        parts[f"stripe-{i + 1}"] = stripe(i)
     for n in LETTERING if lettered else ():
         parts[n] = Part() + (parts[n] - [q for _, t in LETTERING[n] for q in t.solids()])
     return parts
@@ -235,7 +280,7 @@ def check(P):
     for n in ("key-roll", "key-dice", "key-many", "key-adv"):
         for z in (-0.8, 0.35):
             q = Pos(0, 0, z) * P[n]
-            for m in ("case-lid", "screen circuit board", "screen", "screen posts", "battery"):
+            for m in ("case-lid", "panel", "screen circuit board", "screen", "screen posts", "battery"):
                 v = vol(q, P.get(m) or brd[m])
                 if v > 0.05:
                     bad.append(f"{n} moved {z} mm hits the {m}")
@@ -246,7 +291,7 @@ def check(P):
     if vol(Pos(0, 0, -3) * P["case-lid"], brd["screen"]) < 1 or vol(Pos(0, -8, 0) * P["key-roll"], P["case-lid"]) < 1:
         bad.append("the fit check itself isn't working")
     # lettering: all of it on solid plastic, and none of it touching any other
-    for n, dz in (("case-lid", -0.8), ("case-base", 0.8)):
+    for n, dz in (("case-lid", -0.8), ("panel", -0.8), ("case-base", 0.8)):
         for i, (s, t) in enumerate(LETTERING[n]):
             if vol(Pos(0, 0, dz) * t, P[n]) < 0.99 * t.volume:
                 bad.append(f"'{s}' on {n} runs over an edge or a hole")
@@ -255,6 +300,9 @@ def check(P):
                 b = t2.bounding_box()
                 if min(a.max.X, b.max.X) - max(a.min.X, b.min.X) > -0.8 and min(a.max.Y, b.max.Y) - max(a.min.Y, b.min.Y) > -0.8:
                     bad.append(f"'{s}' and '{s2}' on {n} are too close")
+    # the whole of the screen's lit part must show through the panel and the lid
+    if any(vol(box(LCD[0] - 32.3, LCD[0] + 32.3, LCD[1] - 8, LCD[1] + 8, LCD_TOP, 40), P[n]) > 0.01 for n in ("case-lid", "panel")):
+        bad.append("something covers the screen")
     # openings: a plug, the screen and a screwdriver must get through
     y, z = USB
     if vol(Pos(-5, y, z) * Box(12, 12.4, 6.6), P["case-lid"]) > 0.01:
@@ -277,7 +325,9 @@ if __name__ == "__main__":
     down = Rot(180, 0, 0)
     flip = Plane.XZ                                                          # board y runs forwards; mirror into a right-handed print
     for n, p in P.items():
-        q = p.mirror(flip)
+        if n in ("stripe-2", "stripe-3", "stripe-4"):                        # the same as the first
+            continue
+        q, n = p.mirror(flip), n.replace("stripe-1", "stripe")
         q = q if n == "case-base" else down * q
         b = q.bounding_box()
         q = Pos(-b.center().X, -b.center().Y, -b.min.Z) * q

@@ -1,6 +1,6 @@
 # True Random Board
 
-![The finished box: a white case with a blue two-line screen, three black keys and a red ROLL key](docs/img/case-front.jpg)
+![The finished box: a beige 1980s-style case with coloured stripes, a blue two-line screen, three brown keys and a red ROLL key](docs/img/case-front.jpg)
 
 **[Try the simulation and read the build guide](https://woodtho.github.io/true-random-board/)** · [Watch a roll travel through the board](https://woodtho.github.io/true-random-board/#watch) · [How the random numbers work](https://woodtho.github.io/true-random-board/#random) · [Download the guide as a PDF](https://woodtho.github.io/true-random-board/True-Random-Build-Guide.pdf)
 

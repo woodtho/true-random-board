@@ -45,7 +45,7 @@ html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <div class="prog"><span id="count"></span><br><button type="button" id="clear">Clear all ticks</button></div>{"".join(side)}</nav>
 <main><header class="cover"><h1>Dice rolled by real electrical noise</h1><p>A pocket box with a screen and four buttons. Try it here, then build your own: circuit board, software, printed case and every step in between.</p>
 <div class="btns"><a class="btn" href="#try">Try the simulation</a><a class="btn alt" href="{PDF}" download>Download the PDF</a><a class="btn alt" href="{H.REPO}">Files on GitHub</a></div>
-<img src="img/case-front.jpg" width="{w}" height="{h}" alt="The finished box: a white case with a blue screen reading D20 ADV 17, three black keys and a red ROLL key"></header>{"".join(body)}
+<img src="img/case-front.jpg" width="{w}" height="{h}" alt="The finished box: a beige 1980s-style case with coloured stripes, a blue screen reading D20 ADV 17, three brown keys and a red ROLL key"></header>{"".join(body)}
 <footer><p>Version 1.3, December 2026. The pictures are computer renders. Your ticks are kept in this browser only.</p></footer></main></div><a class="top" href="#menu">Menu</a>
 <script src="words.js"></script><script src="sim-core.js"></script><script src="sim-ui.js"></script><script src="watch.js"></script><script>{JS}</script></body></html>"""
 (H.DOCS / "index.html").write_text(html, encoding="utf-8")

@@ -12,7 +12,7 @@ R full board-side --side top --rotate "-62,0,-35" --perspective --zoom 0.68 -w 2
 R full board-back --side bottom --zoom 0.93 -w 1700 -h 1700
 R bare board-bare --side top --zoom 0.93 -w 1700 -h 1700
 R case case-front --side top --rotate "-42,0,18" --perspective --zoom 0.62 -w 2000 -h 1500
-R case case-usb --side top --rotate "-55,0,-40" --perspective --zoom 0.62 -w 2000 -h 1500
+R case case-usb --side top --rotate "-55,0,40" --perspective --zoom 0.62 -w 2000 -h 1500
 R case-exploded case-exploded --side top --rotate "-68,0,22" --perspective --zoom 0.5 -w 1600 -h 1700
 R case-open case-open --side top --rotate "-45,0,18" --perspective --zoom 0.62 -w 2000 -h 1500
 R case case-under --side bottom --zoom 0.88 -w 1700 -h 1700
