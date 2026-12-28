@@ -88,7 +88,7 @@
   function inside(dice, sides, why, label) {
     const el = $("#sim-inside"), r = roller.last;
     if (!dice && !why) { el.innerHTML = "<li>Roll once to see the steps.</li>"; return; }
-    const v = x => x.toFixed(2) + " V", hex = [...roller.pool.slice(0, 6)].map(b => b.toString(16).padStart(2, "0")).join(" ");
+    const v = x => x.toFixed(2) + " V", hex = [...(r.mix || []).slice(0, 6)].map(b => b.toString(16).padStart(2, "0")).join(" ");
     el.innerHTML = "<li><b>Listen.</b> 512 readings from each noise source. Strength: A " + v(r.a[0]) + ", B " + v(r.b[0]) + ".</li>" +
       (why ? "<li class=bad><b>Check.</b> Failed: " + why + ". It tried three times, then stopped. No number is shown.</li>"
         : "<li><b>Check.</b> 12 V is there, both sources are loud enough, neither is stuck or humming, and they don't match each other.</li>" +

@@ -242,6 +242,17 @@ real, C.hashlib = C.hashlib, types.SimpleNamespace(new=lambda *a: types.SimpleNa
 assert dice.roll(6, 9) == ([2] * 9, None) and dice.pick([6, 5, 4]) == ([2, 3, 4], None)
 C.hashlib = real
 del dice.refill                                           # fresh noise again
+# after a roll, the memory no longer holds what made it
+seen, real = [], C.gather
+C.gather = lambda a, b: seen.append(real(a, b)) or seen[-1]
+v = dice.roll(1000000, 5)[0]
+C.gather = real
+assert len(seen) == 1 and not any(seen[0][0]) and not any(seen[0][1]), "the readings are wiped"
+dice.refill = lambda: None                                # someone who copies the memory now can't get that roll back
+assert dice.roll(1000000, 5)[0] != v
+del dice.refill
+assert "CIRCUITPY_BLE_WORKFLOW = false" in (HERE / "settings.toml").read_text(encoding="ascii").splitlines(), "Bluetooth is off"
+print("the readings are wiped, the last roll can't be worked out from the memory, and Bluetooth is off")
 # the words on the screen, for every kind of roll
 for args, want in ((("D20", 20, 1, 0, [17]), ("D20           17", "")), (("D20", 20, 1, 1, [6, 17]), ("D20 ADV       17", "6 and 17")), (("D20", 20, 1, 2, [6, 17]), ("D20 DIS        6", "6 and 17")),
                    (("D6", 6, 2, 0, [4, 5]), ("2D6      Total 9", "4+5")), (("D6", 6, 2, 1, [4, 5, 6, 1]), ("2D6 ADV        9", "9 and 7")), (("D100", 100, 10, 2, [100] * 20), ("10D100 DIS  1000", "1000 and 1000")),
@@ -347,8 +358,11 @@ def run(presses, shots, end, src={}):
     PRESSES[:], SHOTS[:], END[0] = presses, shots, end
     try:
         C.main()
-    except Stop:
-        pass
+    except Stop as e:                                     # what main() had in its memory at the end
+        t = e.__traceback__
+        while t.tb_frame.f_code.co_name != "main":
+            t = t.tb_next
+        return dict(t.tb_frame.f_locals)
 
 
 tap = lambda p, t: (p, t, t + 0.15)
@@ -388,7 +402,8 @@ run([(KIND, 4, 5)] + [tap(KIND, 6 + i / 2) for i in range(4)] + [tap(MANY, 8.5),
     [(10.5, "minus numbers"), (12.6, "long numbers"), (13.6, "with minus"), (15.5, "15 digits"), (18, "the other one"), (24, "16 digits")], 25)
 assert TEXT["minus numbers"][0].startswith("2x -10 to 10") and all(-10 <= int(x) <= 10 for x in TEXT["minus numbers"][1].split(","))
 assert TEXT["with minus"][1].strip() == "+ OR -: ROLL" and len(str(abs(int(TEXT["15 digits"][1].strip(" ,"))))) == 15 and len(str(int(TEXT["16 digits"][1]))) == 16
-run([tap(ROLL, 4)], [(90, "")], 91)
+left = run([tap(ROLL, 4)], [(90, "")], 91)
+assert left["long"] == [] and left["dice"] is None and left["one"] == left["two"] == "" and left["screen"].lines == ["", ""], "the last roll is forgotten"
 assert OUT["D7"][0] is False                              # the noise circuit and the screen are off while asleep
 del PICS[""]
 run([tap(ROLL, 4)], [(6, "a fault")], 7, {"A0": hiss(0.002)})

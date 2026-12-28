@@ -51,6 +51,15 @@ for _ in range(120):
 for i in range(300, 440):
     v = i / 100 + 0.003
     cases["level"].append([v, max(0, min(4, int((v - C.LOW) / (C.FULL - C.LOW) * 4 + 0.5)))])
+cases["pick"], real, r = [], C.gather, C.Roller(None, None, None)
+r.volts12 = lambda: 12.0
+for _ in range(40):                                         # the same readings must give the same numbers, and leave the same memory behind
+    a, b = ([int((1.58 + R.gauss(0, .3)) * C.VOLT) & 65535 for _ in range(512)] for _ in "ab")
+    C.gather = lambda *_: (C.array("H", a), C.array("H", b))
+    sides = [R.choice([2, 6, 20, 80, 2938, 52596000]) for _ in range(R.randint(1, 40))]
+    out, why = r.pick(sides)
+    cases["pick"].append([a, b, sides, [out, why], r.pool.hex()])
+C.gather = real
 js = r"""
 const T=require(process.argv[1]), c=JSON.parse(require('fs').readFileSync(0,'utf8')), eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b); let bad=[];
 if(!eq(T.DICE,c.dice)) bad.push('dice list'); if(!eq([T.FIRST,T.MOST,T.SLEEP,T.WARM,T.LOW,T.FULL,T.QUIET,T.LOUD,T.CLIPPED,T.HOLD,T.CLOCK,T.YEARS],c.consts)) bad.push('limits');
@@ -61,7 +70,8 @@ for(const [a,w] of c.pages) if(!eq(T.pages(a),w)) bad.push(['pages',a,w]);
 for(const [a,b,v,w] of c.fault){const g=T.fault(a,b,v); if(g!==w) bad.push(['fault',v,g,w]);}
 for(const [r,g,w] of c.draw) if(!eq(T.draw(r,g),w)) bad.push(['draw',r,g,w]); for(const [l,n,w] of c.swap){const o={}, g=[0,1,2].map(()=>[T.swap(l,o),!!o[l],T.prompt(l,n,o)]); if(!eq(g,w)) bad.push(['swap',l,g,w]);}
 for(const [v,w] of c.level) if(T.level(v)!==w) bad.push(['level',v,T.level(v),w]);
-(async()=>{ const base={noiseA:.03,noiseB:.03,turnA:.88,turnB:.88,volts12:12,broken:''}, say={};
+(async()=>{ let now; const same=new T.Roller(()=>now,()=>12); for(const [a,b,s,w,h] of c.pick){now=[Uint16Array.from(a),Uint16Array.from(b)]; const g=await same.pick(s); if(!eq(g,w)||Buffer.from(same.pool).toString('hex')!==h) bad.push(['pick',s,g,w]);}
+ const base={noiseA:.03,noiseB:.03,turnA:.88,turnB:.88,volts12:12,broken:''}, say={};
  for(const [n,ch] of Object.entries({good:{},q1:{broken:'q1'},hum:{broken:'hum'},copy:{broken:'copy'},no12:{volts12:0.4},quiet:{turnB:0,noiseB:.012},loud:{turnA:1,noiseA:.05}})){
   const k={...base,...ch}, r=new T.Roller(()=>T.gather(k),()=>k.volts12); say[n]=(await r.roll(6,1))[1]; }
  const r=new T.Roller(()=>T.gather(base),()=>12), t=Array(20).fill(0); for(let i=0;i<600;i++) for(const v of (await r.roll(20,10))[0]) t[v-1]++;
@@ -73,7 +83,7 @@ r = subprocess.run(["node", "-e", js, str(HERE / "sim-core.js")], input=json.dum
 if r.returncode:
     sys.exit(r.stderr)
 o = json.loads(r.stdout)
-print(f"compared with code.py: {len(cases['result'])} rolls, {len(cases['pages'])} lists, {len(cases['spell'])} dates, times and words, {len(cases['draw'])} draws from a hat, {len(cases['fault'])} noise checks {dict(collections.Counter(str(f[3])[:9] for f in cases['fault']))}, {len(cases['level'])} battery levels: {o['n']} differences")
+print(f"compared with code.py: {len(cases['result'])} rolls, {len(cases['pages'])} lists, {len(cases['spell'])} dates, times and words, {len(cases['draw'])} draws from a hat, {len(cases['pick'])} rolls from the same readings, {len(cases['fault'])} noise checks {dict(collections.Counter(str(f[3])[:9] for f in cases['fault']))}, {len(cases['level'])} battery levels: {o['n']} differences")
 print("simulated faults:", o["say"])
 chi = sum((x - 300) ** 2 / 300 for x in o["t"])
 print(f"6000 simulated D20: chi-squared {chi:.1f} (under 43.8 is normal)")

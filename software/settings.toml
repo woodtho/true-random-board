@@ -1,0 +1,2 @@
+# Turns Bluetooth off, so nobody can pair with the board to read it or change its files. It's read each time the power comes on.
+CIRCUITPY_BLE_WORKFLOW = false

@@ -1,9 +1,10 @@
-# True random number board v1.3. Copy this file, words.txt and names.txt onto the XIAO's CIRCUITPY drive.
+# True random number board v1.3. Copy this file, settings.toml, words.txt and names.txt onto the XIAO's CIRCUITPY drive.
 # ROLL rolls. WHAT (printed DICE on the board) picks what to roll (hold it to jump to the next group), HOW MANY picks how many (hold it to go back to 1).
 # MODIFY (printed ADV/DIS on the board) steps through normal, advantage and disadvantage for dice. For a code it picks capitals, small letters, both, or both with symbols,
 # and for 16 DIGITS it allows minus numbers.
 # For cards and names it picks one deck that runs down, or a new deck each time. For most other things it turns "no repeats" on and off.
 # Hold WHAT while switching on to set the two noise trimmers.
+import gc
 import time
 from array import array
 
@@ -137,6 +138,7 @@ class Screen:
         """Every wire low, so nothing leaks into the unpowered screen."""
         for d in (self.data, self.clock, self.latch):
             d.value = False
+        self.lines = ["", ""]                               # and forget what was on it
 
 
 def gather(a, b):
@@ -253,6 +255,10 @@ class Roller:
                 h.update(xs)
                 h.update(ys)
                 self.pool = h.digest()
+            for v in (xs, ys):                              # wipe the readings
+                for i in range(len(v)):
+                    v[i] = 0
+            if not why:
                 return None
         return why
 
@@ -274,6 +280,7 @@ class Roller:
                 if v < 4294967296 // sides[len(out)] * sides[len(out)]:     # the few left over at the top would favour small numbers
                     out.append(v % sides[len(out)] + 1)
                     if len(out) == len(sides):
+                        self.pool = hashlib.new("sha256", b"next" + self.pool).digest()      # a one-way step: this roll can't be worked out from what's left
                         return out, None
 
 
@@ -596,6 +603,8 @@ def main():
             idle = time.monotonic() - touched
             if idle > SLEEP:
                 power.off()
+                long, dice, one, two = [], None, "", ""      # forget the last roll. A deck still remembers what has come out
+                gc.collect()
             elif len(long) > 1 and idle > 2.5 * (step + 1):  # too long for the screen: turn the page
                 step += 1
                 screen.show(*long[step % len(long)])

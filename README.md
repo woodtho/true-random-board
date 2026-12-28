@@ -18,6 +18,7 @@ hiss, a small controller listens to both, and each press of ROLL turns fresh noi
 - On the v1.3 board itself, two buttons have older names: WHAT is printed DICE, and MODIFY is printed ADV/DIS
 - Runs on a rechargeable battery, charged over USB-C
 - Checks its own noise before every roll, and shows no number if something's wrong
+- Bluetooth is off, and each roll is cleared from its working memory
 
 > **Not built yet.** The circuit, board, software and case have been checked by computer only. The guide's meter checks are there to
 > catch surprises. It hasn't been tested to a security standard, so use it for games, not passwords.
@@ -26,7 +27,7 @@ hiss, a small controller listens to both, and each press of ROLL turns fresh noi
 |---|---|
 | `docs/` | The web page and PDFs: build guide, simulation, shopping list, full-size paper print, schematic |
 | `pcb/` | The circuit and board (KiCad 10), and `trng-gerbers.zip` for the board factory |
-| `software/` | `code.py`, `words.txt` and `names.txt` for the XIAO (CircuitPython, no extra libraries), and a test that runs it on a PC |
+| `software/` | `code.py`, `settings.toml` (turns Bluetooth off), `words.txt` and `names.txt` for the XIAO (CircuitPython, no extra libraries), and a test that runs it on a PC |
 | `cad/` | The 3D-printed case. Print files are in `cad/out/` |
 | `guide/` | What the web page is made from, including the simulation |
 | [`SHOPPING.md`](SHOPPING.md) | Every part and where to buy it in Canada |
@@ -38,7 +39,7 @@ hiss, a small controller listens to both, and each press of ROLL turns fresh noi
 | Circuit and board | KiCad's own checks, plus a list of connections written by hand from the datasheets | `pcb/check.py` |
 | Noise amplifier and power | A circuit simulation. The strength of the transistors' noise is assumed | `pcb/simulate.py` |
 | Software | Run against a pretend board, with eight kinds of fault | `software/test_code.py` |
-| Web simulation | Compared with `code.py`: 3,840 rolls and lists, 25,686 dates, times, words and minus numbers, 500 draws from a hat, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
+| Web simulation | Compared with `code.py`: 3,840 rolls and lists, 25,686 dates, times, words and minus numbers, 500 draws from a hat, 40 rolls from the same readings, 120 noise checks, 140 battery levels | `guide/test_sim.py` |
 | Dates | Every day from 2000 to 2099, against Python's own calendar | `software/test_code.py` |
 | Signal view | Every route is traced along the board's real copper. A route that isn't there is an error | `guide/signals.py` |
 | Case | Every part against every other and the board, with the keys pressed and the switch both ways | `cad/case.py` |

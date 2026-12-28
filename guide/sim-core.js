@@ -68,7 +68,7 @@
         const [xs, ys] = this.gather();
         why = fault(xs, ys, this.volts12());
         this.last = { a: measure(xs), b: measure(ys), same: alike(xs, ys), why };
-        if (!why) { this.pool = await sha(this.pool, xs, ys); return null; }
+        if (!why) { this.pool = this.last.mix = await sha(this.pool, xs, ys); return null; }
       }
       return why;
     }
@@ -84,7 +84,7 @@
           if (v < Math.floor(4294967296 / s) * s) {
             if (!out.length) this.last.word = v;
             out.push(v % s + 1);
-            if (out.length === sides.length) return [out, null];
+            if (out.length === sides.length) { this.pool = await sha(new TextEncoder().encode("next"), this.pool); return [out, null]; }
           }
         }
       }
