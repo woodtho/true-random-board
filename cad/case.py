@@ -82,8 +82,7 @@ def base():
         s -= cyl(x, y, Z_BOT - 1, -5.4, 7.0)
     for i in range(5):                                                        # air, and a way for a swelling battery to show itself
         s -= box(35 + i * 6, 38 + i * 6, 58, 80, Z_BOT - 1, Z_BOT + FLOOR + 1, 1.4)
-    under("TRUE RANDOM", 50, 92, 5.5)
-    under("FOR GAMES, NOT PASSWORDS", 50, 85)
+    under("TRUE RANDOM", 50, 89, 5.5)
     for i, (name, what) in enumerate(GUIDE):
         if name:
             under(name, 8, 52.5 - 5 * i, side=M)
