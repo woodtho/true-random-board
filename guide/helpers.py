@@ -27,6 +27,8 @@ def pictures(src):
     save("board-bare", "bare", flat, 1100)
     save("board-back", "board-back", flat, 1100)
     save("case-top", "sim-case", (72, 73, 1608, 1609), 1000)
+    im = Image.open(src / "case-under.png").convert("RGB").rotate(180).crop((72, 72, 1608, 1608)).resize((1100, 1100), Image.LANCZOS)      # black on black: lightened, so the writing shows
+    im.point([round(255 * min(1, i / 60) ** 1.6) if i < 60 else 255 for i in range(256)] * 3).convert("L").save(IMG / "case-under.jpg", quality=88, optimize=True)
     save("case-front", "case-front", (330, 180, 1860, 1488))
     save("case-usb", "case-usb", (150, 120, 1850, 1400))
     save("case-exploded", "case-exploded", None, 1200)

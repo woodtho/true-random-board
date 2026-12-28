@@ -47,12 +47,28 @@ def cone(x, y, z0, z1, d0, d1):
     return Pos(x, y, z0) * Cone(d0 / 2, d1 / 2, z1 - z0, align=(C, C, M))
 
 
-def words(s, x, y, size, z=Z_TOP, deep=0.6):
+LETTERING = {"case-lid": [], "case-base": []}              # filled in by lid() and base(), cut out by build()
+
+
+def words(s, x, y, size, deep=0.6):
     # y runs towards the reader on the board, so text is turned over to read the right way
-    return Pos(x, y, z - deep) * extrude(Text(s, font_size=size, font="Arial", font_style=FontStyle.BOLD, align=(C, C)).mirror(Plane.XZ), deep + 0.1)
+    t = Pos(x, y, Z_TOP - deep) * extrude(Text(s, font_size=size, font="Arial", font_style=FontStyle.BOLD, align=(C, C)).mirror(Plane.XZ), deep + 0.1)
+    LETTERING["case-lid"].append((s, t))
+
+
+def under(s, x, y, size=3.2, side=C, deep=0.6):
+    """Lettering on the underside, to read with the case tipped over backwards or forwards: there y runs up the page."""
+    t = Pos(x, y - 0.36 * size, Z_BOT - 0.1) * extrude(Text(s, font_size=size, font="Arial", font_style=FontStyle.BOLD, align=(side, Align.NONE)), deep + 0.1)
+    LETTERING["case-base"].append((s, t))
+
+
+# The quick guide on the underside. It has to stay true of software/code.py.
+GUIDE = [("WHAT", "PICK. HOLD: NEXT GROUP"), ("HOW MANY", "1 TO 20. HOLD: BACK TO 1"), ("MODIFY", "DICE: BEST OR WORST OF 2"), ("", "CARDS: NEW DECK EACH TIME"),
+         ("", "CODES: aA AND SYMBOLS"), ("", "MOST OTHERS: NO REPEATS"), ("CHARGE", "SWITCH ON, THEN USB-C"), ("SET NOISE", "HOLD WHAT + SWITCH ON")]
 
 
 def base():
+    LETTERING["case-base"].clear()
     s = box(A - WALL, B_ + WALL, A - WALL, B_ + WALL, Z_BOT, 0, 6.2)
     s = chamfer(s.faces().sort_by(Axis.Z)[0].edges(), 0.8)
     s -= box(A, B_, A, B_, Z_BOT + FLOOR, 1, 3.8)
@@ -66,6 +82,13 @@ def base():
         s -= cyl(x, y, Z_BOT - 1, -5.4, 7.0)
     for i in range(5):                                                        # air, and a way for a swelling battery to show itself
         s -= box(35 + i * 6, 38 + i * 6, 58, 80, Z_BOT - 1, Z_BOT + FLOOR + 1, 1.4)
+    under("TRUE RANDOM", 50, 92, 5.5)
+    under("FOR GAMES, NOT PASSWORDS", 50, 85)
+    for i, (name, what) in enumerate(GUIDE):
+        if name:
+            under(name, 8, 52.5 - 5 * i, side=M)
+        under(what, 32, 52.5 - 5 * i, side=M)
+    under("woodtho.github.io/true-random-board", 50, 9.5)                # small letters: the web address needs them
     return s
 
 
@@ -79,6 +102,7 @@ def key_flange(y):
 
 
 def lid():
+    LETTERING["case-lid"].clear()
     s = box(A - WALL, B_ + WALL, A - WALL, B_ + WALL, 0, Z_TOP, 6.2)
     s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 1.0)
     s -= box(A, B_, A, B_, -1, Z_IN, 3.8)
@@ -108,11 +132,20 @@ def lid():
     s -= cyl(*LED, Z_IN - 1, Z_TOP + 1, 5.0)
     for x, y in TRIM.values():
         s -= cyl(x, y, Z_IN - 1, Z_TOP + 1, 5.0)
-    s -= words("WHAT", KEYS["dice"][0], 82.0, 3.4) + words("HOW MANY", KEYS["many"][0], 82.0, 3.4) + words("MODIFY", KEYS["adv"][0], 82.0, 3.4)
-    s -= words("ROLL", ROLL[0] + ROLL_DX, 82.0, 5.4)
-    s -= words("OFF", 85.0, 67.6, 3.6) + words("ON", 97.0, 67.6, 3.6)
-    s -= words("CONTRAST", 34.5, 6.6, 3.4) + words("POWER", 51.5, 10.8, 3.4) + words("NOISE B", 79.5, 13.8, 3.4) + words("NOISE A", 79.5, 38.6, 3.4)
-    s -= words("TRUE RANDOM", 36, 34, 6.0)
+    words("WHAT", KEYS["dice"][0], 79.9, 3.4)
+    words("HOW MANY", KEYS["many"][0], 79.9, 3.4)
+    words("MODIFY", KEYS["adv"][0], 79.9, 3.4)
+    words("HOLD: JUMP", KEYS["dice"][0], 84.3, 2.8)
+    words("HOLD: 1", KEYS["many"][0], 84.3, 2.8)
+    words("ROLL", ROLL[0] + ROLL_DX, 82.0, 5.4)
+    words("OFF", 85.0, 67.6, 3.6)
+    words("ON", 97.0, 67.6, 3.6)
+    words("CONTRAST", 34.5, 6.6, 3.4)
+    words("POWER", 51.5, 10.8, 3.4)
+    words("NOISE B", 79.5, 13.8, 3.4)
+    words("NOISE A", 79.5, 38.6, 3.4)
+    words("TRUE RANDOM", 36, 34, 6.0)
+    words("< USB-C", 9.5, USB[0], 3.4)
     return s
 
 
@@ -168,10 +201,12 @@ def board_parts():
     return p
 
 
-def build():
+def build(lettered=True):
     parts = {"case-base": base(), "case-lid": lid(), "slider": slider(), "key-roll": key("roll", *ROLL)}
     for n, p in KEYS.items():
         parts[f"key-{n}"] = key("small", *p)
+    for n in LETTERING if lettered else ():
+        parts[n] = Part() + (parts[n] - [q for _, t in LETTERING[n] for q in t.solids()])
     return parts
 
 
@@ -211,6 +246,16 @@ def check(P):
     # is this check awake? a lid 3 mm too low, and a key one row out, must both be caught
     if vol(Pos(0, 0, -3) * P["case-lid"], brd["screen"]) < 1 or vol(Pos(0, -8, 0) * P["key-roll"], P["case-lid"]) < 1:
         bad.append("the fit check itself isn't working")
+    # lettering: all of it on solid plastic, and none of it touching any other
+    for n, dz in (("case-lid", -0.8), ("case-base", 0.8)):
+        for i, (s, t) in enumerate(LETTERING[n]):
+            if vol(Pos(0, 0, dz) * t, P[n]) < 0.99 * t.volume:
+                bad.append(f"'{s}' on {n} runs over an edge or a hole")
+            a = t.bounding_box()
+            for s2, t2 in LETTERING[n][i + 1:]:
+                b = t2.bounding_box()
+                if min(a.max.X, b.max.X) - max(a.min.X, b.min.X) > -0.8 and min(a.max.Y, b.max.Y) - max(a.min.Y, b.min.Y) > -0.8:
+                    bad.append(f"'{s}' and '{s2}' on {n} are too close")
     # openings: a plug, the screen and a screwdriver must get through
     y, z = USB
     if vol(Pos(-5, y, z) * Box(12, 12.4, 6.6), P["case-lid"]) > 0.01:
@@ -223,11 +268,11 @@ def check(P):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    P = build()
+    P, plain = build(), build(False)                      # lettering only takes plastic away, so the plain ones are quicker to check, and stricter
     for n, p in P.items():
         b = p.bounding_box()
         print(f"{n:10} {b.size.X:6.1f} x {b.size.Y:6.1f} x {b.size.Z:5.1f} mm  {p.volume / 1000 * 1.24:5.0f} g solid")
-    bad = check(P)
+    bad = check(plain) + [f"{n} is in {len(p.solids())} pieces" for n, p in P.items() if len(p.solids()) != 1]
     print("fit check:", "no clashes" if not bad else "")
     print(*bad, sep="\n")
     down = Rot(180, 0, 0)

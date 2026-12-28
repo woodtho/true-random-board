@@ -15,4 +15,5 @@ R case case-front --side top --rotate "-42,0,18" --perspective --zoom 0.62 -w 20
 R case case-usb --side top --rotate "-55,0,-40" --perspective --zoom 0.62 -w 2000 -h 1500
 R case-exploded case-exploded --side top --rotate "-68,0,22" --perspective --zoom 0.5 -w 1600 -h 1700
 R case-open case-open --side top --rotate "-45,0,18" --perspective --zoom 0.62 -w 2000 -h 1500
+R case case-under --side bottom --zoom 0.88 -w 1700 -h 1700
 R case case-top --side top --zoom 0.88 -w 1700 -h 1700

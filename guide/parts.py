@@ -90,7 +90,7 @@ part("print", "Print the case", f"""<p>Seven parts, and no supports. The files a
 <p>Settings that suit it: 0.2 mm layers, 3 walls, 15% infill, PLA or PLA+. Use a brim if corners lift.</p>
 {do('Print <b>fit-test</b> and <b>key-roll</b>. The key should drop through the hole and slide freely. If it sticks, sand the key a little, or set "horizontal expansion" to about −0.1 mm in your slicer.',
     "Try a heat-set insert in the test corner: iron at about 220 °C, push slowly, and stop when it's level.", "Happy? Print the rest.", "Press the <b>four inserts</b> into the posts inside the lid, straight and level with the end.",
-    "If you want the letters to stand out, rub a little acrylic paint into them and wipe the surface clean.")}
+    "If you want the letters to stand out, rub a little acrylic paint into them and wipe the surface clean. It helps most on the underside: white paint makes the quick guide easy to read on black plastic.")}
 {photo("case-front", "The finished case: a white lid with a blue screen, three black keys, a red ROLL key and a slider", "The finished case. The holes at the back are for the light, and for reaching the three trimmers with a screwdriver.")}""")
 
 part("software", "Put the software on the XIAO", f"""<p>Do this before soldering. The board's 5 V stays off until the software turns it on, so the later checks need it.</p>
@@ -173,9 +173,10 @@ part("case", "Step 9: close the case", f"""{photo("case-open", "The board sittin
 {do("Switch the board <b>OFF</b> with a fingertip, so the slider lines up later.", "Lay the lid <b>face down</b> across two books, so the keys can hang through.",
     "Drop the <b>three round keys</b> and the <b>ROLL key</b> into their holes from the inside, faces down. Their collars stop them falling through. ROLL's leg is slightly off-centre: it goes on the side nearest the outer wall.",
     "Drop the <b>slider</b> into its slot, pushed towards <b>OFF</b>.", "Turn the board over and lower it onto the lid, with the <b>USB socket at the USB opening</b>. The buttons go into the keys, and the switch's knob goes into the slider.",
-    "Put the <b>base</b> on top. Its rim slips inside the lid.", "Fit the four <b>M3 × 10</b> screws from underneath. Snug, not tight.", "Turn it over. Every key should click, and the slider should click both ways. Add four stick-on feet.")}
+    "Put the <b>base</b> on top. Its rim slips inside the lid.", "Fit the four <b>M3 × 10</b> screws from underneath. Snug, not tight.", "Turn it over. Every key should click, and the slider should click both ways. Add four stick-on feet in the corners, beside the screws, so they don't cover the writing.")}
 {note("If a key doesn't click, or stays pressed", "The keys are cut to the switches' listed heights: 9.5 mm for the small ones and 7.3 mm for ROLL. If yours differ, change <code>up</code> in <code>key()</code> in <code>cad/case.py</code>, or sand the end of the key's leg.")}
-{photo("case-usb", "The closed case, turned to show its left side", "The closed case. The USB-C opening is on its left side.")}""")
+{photo("case-usb", "The closed case, turned to show its left side", "The closed case. The USB-C opening is on its left side.")}
+{photo("case-under", "The underside of the case, with a quick guide to the buttons, charging and setting the noise", "The underside has a quick guide. It's shown much lighter than the real black plastic, so you can read it.")}""")
 
 part("use", "Using it", f"""{table(("Button", "What it does"), [
     ("<b>ROLL</b>", "Rolls"), ("<b>WHAT</b>", "Steps through D4, D6, D8, D10, D12, D20, D100, a coin, plain numbers (1 to 10, 100, 1000 and 1,000,000), ranges with minus numbers (−10 to 10, −100 to 100 and −999 to 999), a 16-digit number, then a date, a time, both together, a weekday and a month, then a word, a code and a letter, then a card, a name, an 8 ball answer and lottery numbers. <b>Hold it</b> to jump to the next group"),
