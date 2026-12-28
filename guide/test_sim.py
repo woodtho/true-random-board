@@ -19,7 +19,7 @@ spec.loader.exec_module(C)
 R = random.Random(3)
 PLAIN = [d for d in C.DICE if " to " in d[0]]
 TEXTS = lambda label: ("-" if label[0] == "+" and R.random() < .5 else "") + str(R.randint(10 ** 14, 10 ** 15 - 1)) + ("" if label[0] == "+" else "7")
-CASED = [(c, len(C.CASES[c])) for c in ("code", "Code")]
+CASED = [(c, len(C.CASES[c])) for c in ("code", "Code", "Code!")]
 cases = {"dice": [list(d) for d in C.DICE], "consts": [C.FIRST, C.MOST, C.SLEEP, C.WARM, C.LOW, C.FULL, C.QUIET, C.LOUD, C.CLIPPED, C.HOLD, C.CLOCK, list(C.YEARS)], "jump": [C.jump(k) for k in range(len(C.DICE))],
          "spell": [[w, n, C.spell(w, n)] for w, top in C.DATES + C.LETTERS + C.GAMES[:-1] + CASED + PLAIN for n in {1, top, *(R.randint(1, top) for _ in range(3000)), *range(1, min(top, 3000) + 1)}], "screens": [], "result": [], "fault": [], "pages": [], "level": []}
 for label, n in C.DICE + CASED + [("+-15 DIGITS", 9)]:

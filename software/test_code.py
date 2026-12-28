@@ -296,7 +296,10 @@ for label, sizes in (("16 DIGITS", {16}), ("+-15 DIGITS", {15, 16})):
 listed = (HERE / "words.txt").read_text(encoding="ascii").upper().split("\n")[:-1]
 assert [C.word("WORD", i + 1) for i in range(len(C.SPOTS["WORD"]))] == listed == sorted(set(listed)), "every word is usable, sorted and listed once"
 assert C.screens("CODE", 36, 8, 0, [11, 1, 36, 27, 26, 2, 3, 4]) == [("CODE, 8 LONG", "KA90ZBCD")] and C.result("CODE", 36, 1, 0, [36]) == ("CODE, 1 LONG", "9")
-assert [len(C.CASES[c]) for c in ("CODE", "code", "Code")] == [36, 36, 62] == [len(set(C.CASES[c])) for c in ("CODE", "code", "Code")]
+assert [len(C.CASES[c]) for c in C.CASES] == [36, 36, 62, 80] == [len(set(C.CASES[c])) for c in C.CASES]
+assert all(32 < ord(c) < 126 and c != "\\" for c in C.CASES["Code!"]), "the screen can show them all"
+assert C.screens("Code!", 80, 5, 0, [70, 1, 80, 63, 37]) == [("Code!, 5 LONG", "+A_!a")]
+assert C.screens("CODE", 36, 16, 0, list(range(1, 17))) == [("CODE, 16 LONG", "ABCDEFGHIJKLMNOP")] and C.screens("CODE", 36, 20, 0, list(range(1, 21))) == [("ABCDEFGHIJKLMNOP", "QRST")]
 assert C.screens("code", 36, 10, 0, [11, 1, 36, 27, 26, 2, 3, 4, 5, 6]) == [("code, 10 LONG", "ka90zbcdef")] and C.screens("Code", 62, 4, 0, [1, 36, 37, 62]) == [("Code, 4 LONG", "A9az")]
 assert C.screens("WORD", 0, 2, 0, [listed.index("ZOO") + 1, listed.index("ROLLER COASTER") + 1]) == [("2 WORDS", "ZOO, "), ("2 WORDS", "ROLLER COASTER")]
 with tempfile.TemporaryDirectory() as t:                  # someone else's list: Windows line ends, gaps, no last line end, and words that can't be used
@@ -318,7 +321,7 @@ assert C.screens(C.PICK, 49, 1, 0, [3, 12, 19, 27, 33, 45]) == [(" 3 12 19    6/
 assert C.screens(C.PICK, 49, 2, 0, [3, 12, 19, 27, 33, 45, 1, 2, 3, 4, 5, 49])[1] == (" 1  2  3      #2", " 4  5 49")
 assert len(set(C.BALL)) == 20 and max(map(len, C.BALL)) <= 16
 print(f"all {len(listed)} words read back correctly, and an untidy list is coped with")
-for label, n in C.DICE + [(c, len(C.CASES[c])) for c in ("code", "Code")] + [("+-15 DIGITS", 9)]:      # nothing ever runs off the top line, or off the bottom one except long lists
+for label, n in C.DICE + [(c, len(C.CASES[c])) for c in ("code", "Code", "Code!")] + [("+-15 DIGITS", 9)]:      # nothing ever runs off the top line, or off the bottom one except long lists
     for c in range(1, C.MOST + 1):
         for o in ({}, {label: []}, {label: [1]}):
             assert len(C.prompt(label, n, o)) <= 16
@@ -376,10 +379,11 @@ run([(KIND, 4, 5)] + [(KIND, 6 + 2 * i, 7 + 2 * i) for i in range(3)] + [tap(MAN
     [(15.4, "a deck of cards"), (17.5, "five cards"), (19.4, "same deck"), (21.5, "seven more"), (23.5, "held: back to 1"), (25.5, "one card"), (27, "new deck each time"), (29.5, "a new deck"), (33.4, "the deck again")], 34)
 assert TEXT["same deck"][1].strip() == "47 LEFT: ROLL" and TEXT["seven more"][0] == "7 CARDS  40 LEFT" and TEXT["held: back to 1"][0].startswith("CARD ") and TEXT["one card"][1].endswith("39 LEFT")
 assert TEXT["new deck each time"][1].strip() == "NEW DECK: ROLL" and "LEFT" not in "".join(TEXT["a new deck"]) and TEXT["the deck again"][1].strip() == "52 LEFT: ROLL"
-run([(KIND, 4 + 2 * i, 5 + 2 * i) for i in range(3)] + [tap(KIND, 10)] + [tap(MANY, 11 + i / 2) for i in range(9)] + [tap(ADV, 16), tap(ROLL, 17), tap(ADV, 19), tap(ROLL, 20), tap(ADV, 22), (MANY, 24, 25)],
-    [(16.7, "lowercase"), (18.5, "a small code"), (19.7, "mixed case"), (21.5, "a mixed code"), (23, "capitals"), (25.4, "back to one")], 26)
+run([(KIND, 4 + 2 * i, 5 + 2 * i) for i in range(3)] + [tap(KIND, 10)] + [tap(MANY, 11 + i / 2) for i in range(9)] + [tap(ADV, 16), tap(ROLL, 17), tap(ADV, 19), tap(ROLL, 20), tap(ADV, 21.7), tap(ADV, 22), (MANY, 24, 25)] + [tap(ADV, 26 + i / 2) for i in range(3)] + [tap(MANY, 28 + i / 4) for i in range(19)] + [tap(ROLL, 34), tap(MANY, 37)],
+    [(16.7, "lowercase"), (18.5, "a small code"), (19.7, "mixed case"), (21.5, "a mixed code"), (23, "capitals"), (25.4, "back to one"), (33.5, "symbols"), (36, "20 long"), (38, "20 wraps to 1")], 39)
 assert TEXT["a small code"][0].strip() == "code, 10 LONG" and TEXT["a small code"][1].strip() == TEXT["a small code"][1].strip().lower() and len(TEXT["a mixed code"][1].strip()) == 10
 assert TEXT["capitals"][1].strip() == "UPPERCASE: ROLL" and TEXT["back to one"][0].startswith("CODE, 1 LONG")
+assert TEXT["symbols"][0].startswith("Code!, 20 LONG") and TEXT["symbols"][1].strip() == "+Symbols: ROLL" and len("".join(TEXT["20 long"]).strip()) == 20 and TEXT["20 wraps to 1"][0].startswith("Code!, 1 LONG")
 run([(KIND, 4, 5)] + [tap(KIND, 6 + i / 2) for i in range(4)] + [tap(MANY, 8.5), tap(ROLL, 9), tap(KIND, 11), tap(KIND, 11.5), tap(KIND, 12), tap(ADV, 13), tap(ROLL, 14), tap(ADV, 19), (MANY, 20, 21), tap(ROLL, 22)],
     [(10.5, "minus numbers"), (12.6, "long numbers"), (13.6, "with minus"), (15.5, "15 digits"), (18, "the other one"), (24, "16 digits")], 25)
 assert TEXT["minus numbers"][0].startswith("2x -10 to 10") and all(-10 <= int(x) <= 10 for x in TEXT["minus numbers"][1].split(","))

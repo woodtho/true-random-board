@@ -6,7 +6,7 @@
     ["1 to 10", 10], ["1 to 100", 100], ["1 to 1000", 1000], ["1 to 1000000", 1000000],
     ["-10 to 10", 21], ["-100 to 100", 201], ["-999 to 999", 1999], ["16 DIGITS", 9e15]];
   const LONG = { "16 DIGITS": [9, ...Array(15).fill(10)], "+-15 DIGITS": [2, 9, ...Array(14).fill(10)] };
-  const TURN = { CODE: "code", code: "Code", Code: "CODE", "16 DIGITS": "+-15 DIGITS", "+-15 DIGITS": "16 DIGITS" };
+  const TURN = { CODE: "code", code: "Code", Code: "Code!", "Code!": "CODE", "16 DIGITS": "+-15 DIGITS", "+-15 DIGITS": "16 DIGITS" };
   const YEARS = [2000, 2099], CLOCK = 12, HOLD = 0.6;
   const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
   const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
@@ -14,6 +14,7 @@
   const before = year => { const y = year - 1; return y * 365 + div(y, 4) - div(y, 100) + div(y, 400); };
   const SPAN = before(YEARS[1] + 1) - before(YEARS[0]);
   const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", CASES = { CODE: CHARS, code: CHARS.toLowerCase(), Code: CHARS + [...CHARS.toLowerCase()].filter(c => !CHARS.includes(c)).join("") };
+  CASES["Code!"] = CASES.Code + "!#$%()*+-/:;=?@[]_";
   const lines = (web, file) => (web || require("fs").readFileSync(__dirname + "/../software/" + file, "utf8")).split("\n").map(w => w.trim().toUpperCase()).filter(Boolean);
   const LISTS = { WORD: lines(root.WORDLIST, "words.txt"), NAME: lines(root.NAMELIST, "names.txt") }, LOTTO = [6, 49];
   const RANKS = ["ACE", "2", "3", "4", "5", "6", "7", "8", "9", "10", "JACK", "QUEEN", "KING"], SUITS = ["SPADES", "HEARTS", "DIAMONDS", "CLUBS"];
@@ -24,7 +25,7 @@
   const PICK = "LOTTO " + LOTTO.join("/"), HATS = ["CARD", "NAME"];
   const GAMES = [["CARD", 52], ["NAME", LISTS.NAME.length], ["8 BALL", BALL.length], [PICK, LOTTO[1]]];
   DICE.push(...DATES, ...LETTERS, ...GAMES);
-  const FIRST = 1, MOST = 10, SAMPLES = 512, QUIET = 0.06, LOUD = 0.60, CLIPPED = 0.02, SLEEP = 60, WARM = 0.7, LOW = 3.5, FULL = 4.1;
+  const FIRST = 1, MOST = 20, SAMPLES = 512, QUIET = 0.06, LOUD = 0.60, CLIPPED = 0.02, SLEEP = 60, WARM = 0.7, LOW = 3.5, FULL = 4.1;
   const VOLT = 65535 / 3.3, MODES = ["", "ADV", "DIS"];
   const C = root.crypto || require("crypto").webcrypto;
 
@@ -121,7 +122,7 @@
     return "";
   }
   function prompt(label, sides, out) {
-    if (CASES[label]) return { CODE: "UPPERCASE", code: "lowercase", Code: "Mixed case" }[label] + ": ROLL";
+    if (CASES[label]) return { CODE: "UPPERCASE", code: "lowercase", Code: "Mixed case", "Code!": "+Symbols" }[label] + ": ROLL";
     if (LONG[label]) return label[0] === "+" ? "+ OR -: ROLL" : "+ ONLY: ROLL";
     if (HATS.includes(label)) return out[label] ? (sides - out[label].length || sides) + " LEFT: ROLL" : label === "CARD" ? "NEW DECK: ROLL" : "FULL HAT: ROLL";
     return out[label] ? "NO REPEATS: ROLL" : "Press ROLL";
@@ -190,6 +191,12 @@
   function screens(label, sides, count, mode, dice, left) {
     const tail = left == null ? "" : left + " LEFT";
     if (label === "CARD" && count === 1) { const [rank, suit] = spell(label, dice[0]).split(" OF "); return [[rank + " OF", tail ? ends(suit, tail) : suit]]; }
+    if (CASES[label]) {
+      const [one, two] = result(label, sides, count, mode, dice), out = [];
+      if (count <= 16) return [[one, two]];
+      for (let i = 0; i < count; i += 32) out.push([two.slice(i, i + 16), two.slice(i + 16, i + 32)]);
+      return out;
+    }
     if (label === PICK) {
       const out = [], balls = LOTTO[0], half = div(balls + 1, 2);
       for (let t = 0; t < dice.length; t += balls) {

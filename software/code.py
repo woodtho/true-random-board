@@ -1,9 +1,9 @@
 # True random number board v1.3. Copy this file, words.txt and names.txt onto the XIAO's CIRCUITPY drive.
-# ROLL rolls. DICE picks what to roll (hold it to jump to the next group), HOW MANY picks how many (hold it to go back to 1).
-# MODIFY (printed ADV/DIS on the board) steps through normal, advantage and disadvantage for dice. For a code it picks capitals, small letters or both,
+# ROLL rolls. WHAT (printed DICE on the board) picks what to roll (hold it to jump to the next group), HOW MANY picks how many (hold it to go back to 1).
+# MODIFY (printed ADV/DIS on the board) steps through normal, advantage and disadvantage for dice. For a code it picks capitals, small letters, both, or both with symbols,
 # and for 16 DIGITS it allows minus numbers.
 # For cards and names it picks one deck that runs down, or a new deck each time. For most other things it turns "no repeats" on and off.
-# Hold DICE while switching on to set the two noise trimmers.
+# Hold WHAT while switching on to set the two noise trimmers.
 import time
 from array import array
 
@@ -22,15 +22,17 @@ LONG = {"16 DIGITS": [9] + [10] * 15, "+-15 DIGITS": [2, 9] + [10] * 14}
 YEARS = 2000, 2099          # random dates run from 1 January of the first year to 31 December of the last
 CLOCK = 12                  # 12 shows 2:05 PM, 24 shows 14:05
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"               # what a random CODE is made of
+SYMBOLS = "!#$%()*+-/:;=?@[]_"                               # the screen can't show a backslash or ~
 CASES = {"CODE": CHARS, "code": CHARS.lower(), "Code": CHARS + "".join(c for c in CHARS.lower() if c not in CHARS)}     # capitals, small letters, both
+CASES["Code!"] = CASES["Code"] + SYMBOLS
 LOTTO = 6, 49               # how many balls (up to 8), and the highest number (up to 99)
 FIRST = 1                   # which of those it starts on: 0 is the D4, 1 is the D6, and so on
-MOST = 10                   # the most dice at once
+MOST = 20                   # the most dice at once
 SAMPLES = 512               # readings taken from each noise source for every roll
 QUIET, LOUD = 0.06, 0.60    # volts of noise (RMS) allowed
 CLIPPED = 0.02              # share of readings allowed to hit the top or bottom
 SLEEP = 60                  # seconds without a button before the screen and the noise circuit turn off, to save the battery
-HOLD = 0.6                  # seconds to hold DICE to jump to the next group, or HOW MANY to go back to 1
+HOLD = 0.6                  # seconds to hold WHAT to jump to the next group, or HOW MANY to go back to 1
 WARM = 0.7                  # seconds the noise circuit needs after it turns on
 LOW, FULL = 3.5, 4.1        # battery volts
 VOLT = 65535 / 3.3
@@ -328,7 +330,7 @@ def swap(label, out):
 def prompt(label, sides, out):
     """The bottom line while it waits for ROLL."""
     if label in CASES:
-        return {"CODE": "UPPERCASE", "code": "lowercase", "Code": "Mixed case"}[label] + ": ROLL"
+        return {"CODE": "UPPERCASE", "code": "lowercase", "Code": "Mixed case", "Code!": "+Symbols"}[label] + ": ROLL"
     if label in LONG:
         return "+ OR -: ROLL" if label[0] == "+" else "+ ONLY: ROLL"
     if label in HATS:
@@ -477,6 +479,9 @@ def screens(label, sides, count, mode, dice, left=None):
     if label == "CARD" and count == 1:
         rank, suit = spell(label, dice[0]).split(" OF ")
         return [(rank + " OF", ends(suit, tail) if tail else suit)]
+    if label in CASES:
+        one, two = result(label, sides, count, mode, dice)
+        return [(one, two)] if count <= 16 else [(two[i:i + 16], two[i + 16:i + 32]) for i in range(0, count, 32)]     # a long one needs both lines
     if label == PICK:                                       # half the balls on each line
         out, balls, half = [], LOTTO[0], (LOTTO[0] + 1) // 2
         for t in range(0, len(dice), balls):
@@ -517,14 +522,14 @@ def setup(screen, roller, roll):
 def main():
     screen = Screen()
     power = Power(screen)
-    keys = [button(p) for p in (board.D3, board.D9, board.D8, board.D10)]           # ROLL, DICE, HOW MANY, MODIFY
+    keys = [button(p) for p in (board.D3, board.D9, board.D8, board.D10)]           # ROLL, WHAT, HOW MANY, MODIFY
     roller = Roller(analogio.AnalogIn(board.A0), analogio.AnalogIn(board.A1), analogio.AnalogIn(board.A2))
     adjust = not keys[1].value
     power.on("RANDOM DICE", "Warming up...")
     if adjust:
         setup(screen, roller, keys[0])
     k, count, mode, long, held = FIRST, 1, 0, [], None
-    turn = {"CODE": "code", "code": "Code", "Code": "CODE", "16 DIGITS": "+-15 DIGITS", "+-15 DIGITS": "16 DIGITS"}
+    turn = {"CODE": "code", "code": "Code", "Code": "Code!", "Code!": "CODE", "16 DIGITS": "+-15 DIGITS", "+-15 DIGITS": "16 DIGITS"}
     kind = {"CODE": "CODE", "16 DIGITS": "16 DIGITS"}       # which version of each MODIFY has picked
     out = {h: [] for h in HATS}
 
@@ -579,7 +584,7 @@ def main():
             touched, step = time.monotonic(), 0
         elif held and now[held[0]]:
             held = None                                     # let go
-        elif held and time.monotonic() - held[2] > HOLD:    # DICE held down: on to the next group. HOW MANY: back to 1
+        elif held and time.monotonic() - held[2] > HOLD:    # WHAT held down: on to the next group. HOW MANY: back to 1
             if held[0] == 1:
                 k = jump(held[1])
             else:

@@ -62,7 +62,7 @@
       await wait(0.35);
       if (run !== S.run) return;
       S.long = why ? [[why, "SEE THE GUIDE"]] : T.screens(label, sides, left === null && !T.HATS.includes(label) ? S.count : dice.length, m, dice, left);
-      const all = [...new Set(S.long.map(l => l[0].trim()))], one = label === T.PICK ? label + ": " + S.long.map((l, i) => dice.slice(i * T.LOTTO[0], (i + 1) * T.LOTTO[0]).join(" ")).join("; ") : label === "CARD" ? dice.map(d => T.spell(label, d)).join(", ") + (left === null ? "" : ", " + left + " left") : all.length > 1 ? S.long.map(l => l.join(" ")).join("; ") : all[0], two = all.length > 1 || label === T.PICK || label === "CARD" ? "" : S.long.map(l => l[1]).join("");
+      const all = [...new Set(S.long.map(l => l[0].trim()))], one = T.CASES[label] ? T.title(label, S.count, 0) + ": " + dice.map(d => T.spell(label, d)).join("") : label === T.PICK ? label + ": " + S.long.map((l, i) => dice.slice(i * T.LOTTO[0], (i + 1) * T.LOTTO[0]).join(" ")).join("; ") : label === "CARD" ? dice.map(d => T.spell(label, d)).join(", ") + (left === null ? "" : ", " + left + " left") : all.length > 1 ? S.long.map(l => l.join(" ")).join("; ") : all[0], two = all.length > 1 || T.CASES[label] || label === T.PICK || label === "CARD" ? "" : S.long.map(l => l[1]).join("");
       if (!S.long[0][1] && low()) S.long = [[S.long[0][0], "LOW BATTERY"]];
       show(...S.long[0]);
       S.busy = false; S.touched = now();
@@ -78,7 +78,7 @@
       else {
         const label = T.DICE[S.k][0], hat = T.HATS.includes(label);
         if (S.kind[label]) S.kind[label] = T.TURN[S.kind[label]]; else note = T.swap(label, S.out);
-        say(S.kind[label] ? { CODE: "Capital letters and digits.", code: "Small letters and digits.", Code: "Capitals, small letters and digits.", "16 DIGITS": "Plus numbers only, 16 digits long.", "+-15 DIGITS": "Plus or minus, 15 digits long." }[S.kind[label]] : hat ? (S.out[label] ? "One " + (label === "CARD" ? "deck" : "hat") + ": it runs down until everything has come out." : "Everything goes back in before each roll.") : note ? "Repeats are allowed again." : S.out[label] ? "No repeats: nothing comes up twice until everything has." : "That button does nothing for " + label + ".");
+        say(S.kind[label] ? { CODE: "Capital letters and digits.", code: "Small letters and digits.", Code: "Capitals, small letters and digits.", "Code!": "Capitals, small letters, digits and symbols.", "16 DIGITS": "Plus numbers only, 16 digits long.", "+-15 DIGITS": "Plus or minus, 15 digits long." }[S.kind[label]] : hat ? (S.out[label] ? "One " + (label === "CARD" ? "deck" : "hat") + ": it runs down until everything has come out." : "Everything goes back in before each roll.") : note ? "Repeats are allowed again." : S.out[label] ? "No repeats: nothing comes up twice until everything has." : "That button does nothing for " + label + ".");
       }
     } else say("That press woke it up. It changes nothing else.");
     S.busy = true; await wake(...ready(note)); S.busy = false;
@@ -105,7 +105,7 @@
     const top = Math.max(...kept.c, 1), fair = kept.n / kept.c.length, el = $("#sim-tally");
     const n = kept.c.length, dates = label.startsWith("DATE"), few = n < sides, every = label === "TIME" ? 6 : label === "CARD" ? 13 : 5;
     const name = i => long ? i : T.plain(label) ? T.spell(label, Math.floor(i * sides / n) + 1) : label === "COIN" ? ["Heads", "Tails"][i] : dates ? String(T.YEARS[0] + Math.floor(i * (T.YEARS[1] + 1 - T.YEARS[0]) / n)) : label === "TIME" ? T.clock(i * 60 + 1).replace(":00", "")
-      : label === "WORD" ? T.spell(label, Math.floor(i * sides / n) + 1)[0] : label === "CARD" ? T.spell(label, i + 1) : label === "NAME" || label === "8 BALL" ? T.spell(label, i + 1) : T.group(label) > 1 && label !== T.PICK ? T.spell(label, i + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
+      : label === "WORD" ? T.spell(label, Math.floor(i * sides / n) + 1)[0] : label === "CARD" ? T.spell(label, i + 1) : label === "NAME" || label === "8 BALL" ? T.spell(label, i + 1) : T.group(label) > 1 && label !== T.PICK ? T.spell(label, Math.floor(i * sides / n) + 1).slice(0, 3) : few ? Math.floor(i * sides / n) + 1 : i + 1;
     el.innerHTML = kept.c.map((c, i) => '<span title="' + name(i) + ": " + c + '"><i style="height:' + (100 * c / top) + '%"></i><em>' + ((few || n > 36) && i % every ? "" : label === "CARD" ? name(i).split(" OF ")[1][0] : label === "NAME" || label === "8 BALL" ? i + 1 : name(i).toLocaleString("en")) + "</em></span>").join("") +
       '<b style="bottom:calc(18px + (100% - 18px) * ' + (fair / top) + ')"></b>';
     $("#sim-tally-t").textContent = kept.n + (long ? " digits" : kept.n === 1 ? " result" : " results") + " with " + label + ". The line is a perfectly even spread.";
@@ -115,7 +115,7 @@
   let timer, held = false;
   box.querySelectorAll("[data-key]").forEach(b => {
     b.addEventListener("click", () => { if (held) { held = false; return; } press(+b.dataset.key); });
-    if (b.dataset.key !== "1" && b.dataset.key !== "2") return;       // holding DICE jumps to the next group, and HOW MANY goes back to 1
+    if (b.dataset.key !== "1" && b.dataset.key !== "2") return;       // holding WHAT jumps to the next group, and HOW MANY goes back to 1
     b.addEventListener("pointerdown", () => { held = false; clearTimeout(timer); timer = setTimeout(async () => {
       held = true;
       if (!S.on || S.busy || S.setup || !S.five) return;
